@@ -20,13 +20,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.malayalam.launcher.data.AppRepository
+import com.malayalam.launcher.data.GitHubReleaseInfo
+import com.malayalam.launcher.data.GitHubUpdater
+import com.malayalam.launcher.data.InstallOutcome
 import com.malayalam.launcher.data.LauncherNotificationListener
+import com.malayalam.launcher.data.UpdateCheckResult
 import com.malayalam.launcher.model.AppInfo
 import com.malayalam.launcher.model.LauncherThemeOption
 import com.malayalam.launcher.ui.screens.AllAppsDrawer
 import com.malayalam.launcher.ui.screens.HomeScreen
 import com.malayalam.launcher.ui.theme.LocalLauncherPalette
 import com.malayalam.launcher.ui.theme.MalayalamLauncherTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -47,17 +52,29 @@ class MainActivity : ComponentActivity() {
         val openedFromAppIcon = intent?.hasCategory(Intent.CATEGORY_HOME) != true
 
         setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
             val tick by defaultLauncherTick
+
             var currentTheme by remember { mutableStateOf(repository.getSelectedTheme()) }
             var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
             var isDrawerOpen by remember { mutableStateOf(false) }
             var showLauncherMenu by remember { mutableStateOf(openedFromAppIcon) }
+
+            var availableRelease by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
+            var isDownloadingUpdate by remember { mutableStateOf(false) }
+            var downloadProgress by remember { mutableFloatStateOf(0f) }
+            var updateStatusNote by remember { mutableStateOf<String?>(null) }
 
             val unreadBadges by LauncherNotificationListener.unreadBadges.collectAsState()
             val isDefaultHome = remember(tick) { repository.isDefaultHomeLauncher() }
 
             LaunchedEffect(Unit) {
                 installedApps = repository.loadInstalledApps()
+                val check = GitHubUpdater.checkForUpdate(context)
+                if (check is UpdateCheckResult.UpdateAvailable) {
+                    availableRelease = check.release
+                }
             }
 
             MalayalamLauncherTheme(themeOption = currentTheme) {
@@ -94,7 +111,115 @@ class MainActivity : ComponentActivity() {
                         onRequestSetDefaultHome = {
                             defaultHomeLauncher.launch(repository.buildDefaultLauncherIntent())
                         },
+                        onReleaseFound = { rel ->
+                            showLauncherMenu = false
+                            availableRelease = rel
+                        },
                         onDismiss = { showLauncherMenu = false }
+                    )
+                }
+
+                availableRelease?.let { release ->
+                    val palette = LocalLauncherPalette.current
+                    AlertDialog(
+                        onDismissRequest = {
+                            if (!isDownloadingUpdate) {
+                                availableRelease = null
+                                updateStatusNote = null
+                            }
+                        },
+                        containerColor = palette.cardSurface,
+                        title = {
+                            Column {
+                                Text(
+                                    text = "പുതിയ അപ്‌ഡേറ്റ് ലഭ്യമാണ് (${release.tagName})",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                if (release.sizeMb.isNotBlank()) {
+                                    Text(
+                                        text = "Size: ${release.sizeMb}",
+                                        fontSize = 12.sp,
+                                        color = palette.accent
+                                    )
+                                }
+                            }
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = release.notes,
+                                    fontSize = 13.sp,
+                                    color = palette.textPrimary
+                                )
+                                if (isDownloadingUpdate) {
+                                    LinearProgressIndicator(
+                                        progress = { downloadProgress },
+                                        color = palette.accent,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = "Downloading... ${(downloadProgress * 100).toInt()}%",
+                                        fontSize = 12.sp,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                                updateStatusNote?.let { note ->
+                                    Text(
+                                        text = note,
+                                        fontSize = 12.sp,
+                                        color = palette.accent,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                enabled = !isDownloadingUpdate,
+                                onClick = {
+                                    isDownloadingUpdate = true
+                                    updateStatusNote = null
+                                    scope.launch {
+                                        val outcome = GitHubUpdater.downloadAndInstallApk(
+                                            context = context,
+                                            release = release,
+                                            onProgress = { p -> downloadProgress = p }
+                                        )
+                                        isDownloadingUpdate = false
+                                        when (outcome) {
+                                            is InstallOutcome.InstallerLaunched -> {
+                                                availableRelease = null
+                                            }
+                                            is InstallOutcome.PermissionRequired -> {
+                                                updateStatusNote =
+                                                    "Allow 'Install unknown apps' for Malayalam Launcher, then tap Download & Install again."
+                                            }
+                                            is InstallOutcome.Failed -> {
+                                                updateStatusNote = "Error: ${outcome.reason}"
+                                            }
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                            ) {
+                                Text(
+                                    text = if (isDownloadingUpdate) "Downloading..." else "Download & Install",
+                                    color = palette.badgeText
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            if (!isDownloadingUpdate) {
+                                TextButton(onClick = {
+                                    availableRelease = null
+                                    updateStatusNote = null
+                                }) {
+                                    Text("Later", color = palette.textSecondary)
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -119,12 +244,19 @@ private fun LauncherMenuAndCreatorDialog(
     isDefaultHome: Boolean,
     onSelectTheme: (LauncherThemeOption) -> Unit,
     onRequestSetDefaultHome: () -> Unit,
+    onReleaseFound: (GitHubReleaseInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val creatorInfo = remember { repository.getCreatorInfo() }
     val notifPermGranted = remember { LauncherNotificationListener.isPermissionGranted(context) }
+    val installedVer = remember { GitHubUpdater.getInstalledVersionName(context) }
+
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var checkMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -139,7 +271,7 @@ private fun LauncherMenuAndCreatorDialog(
         },
         text = {
             LazyColumn(
-                modifier = Modifier.heightIn(max = 420.dp),
+                modifier = Modifier.heightIn(max = 440.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
@@ -185,6 +317,63 @@ private fun LauncherMenuAndCreatorDialog(
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.background
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "App Updates (GitHub · v$installedVer)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent
+                            )
+                            OutlinedButton(
+                                enabled = !isCheckingUpdate,
+                                onClick = {
+                                    isCheckingUpdate = true
+                                    checkMessage = null
+                                    scope.launch {
+                                        val res = GitHubUpdater.checkForUpdate(context)
+                                        isCheckingUpdate = false
+                                        when (res) {
+                                            is UpdateCheckResult.UpdateAvailable -> {
+                                                onReleaseFound(res.release)
+                                            }
+                                            is UpdateCheckResult.UpToDate -> {
+                                                checkMessage = "✓ Latest version (v${res.currentVersion}) installed"
+                                            }
+                                            is UpdateCheckResult.Error -> {
+                                                checkMessage = res.message
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (isCheckingUpdate) "Checking GitHub..." else "Check for Updates",
+                                    color = palette.textPrimary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            checkMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    fontSize = 12.sp,
+                                    color = palette.accent
+                                )
                             }
                         }
                     }

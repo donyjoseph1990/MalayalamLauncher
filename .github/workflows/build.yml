@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,7 +38,7 @@ jobs:
             gradle wrapper --gradle-version "${GVER:-8.11.1}"
           fi
           chmod +x gradlew
-          ./gradlew assembleDebug bundleRelease
+          ./gradlew assembleDebug bundleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
 
       - name: Sign Release AAB (when Play Store secrets exist)
         env:
@@ -51,6 +54,18 @@ jobs:
               app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
             rm -f release.jks
           fi
+
+      - name: Publish GitHub Release for In-App Auto-Updater
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          cp app/build/outputs/apk/debug/app-debug.apk "MalayalamLauncher-${TAG}.apk"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" "MalayalamLauncher-${TAG}.apk" \
+            --title "Malayalam Launcher $TAG" \
+            --notes "Automatic build #${{ github.run_number }}" \
+            --latest
 
       - name: Upload Test APK
         uses: actions/upload-artifact@v4
