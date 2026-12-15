@@ -1,295 +1,481 @@
 package com.malayalam.launcher.data
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.LocationManager
+import android.os.Build
 import android.provider.Settings
-import com.malayalam.launcher.model.AppGroup
-import com.malayalam.launcher.model.InstalledApp
-import com.malayalam.launcher.model.WorldCityClock
-import java.time.ZoneId
+import androidx.core.content.ContextCompat
+import com.malayalam.launcher.model.AppInfo
+import com.malayalam.launcher.model.CreatorInfo
+import com.malayalam.launcher.model.LauncherThemeOption
+import com.malayalam.launcher.model.ShortcutSlot
+import com.malayalam.launcher.model.WeatherState
+import com.malayalam.launcher.model.WorldClockCity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.TimeZone
 
 class AppRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("malayalam_launcher_prefs", Context.MODE_PRIVATE)
 
-    private val malayalamAppNames = mapOf(
-        "alipay" to "അലി പേ",
-        "antennapod" to "ആന്റിന പോഡ്",
-        "amazon" to "ആമസോൺ",
-        "amazon shopping" to "ആമസോൺ",
-        "prime video" to "ആമസോൺ ഫയർ ടിവി",
-        "fire tv" to "ആമസോൺ ഫയർ ടിവി",
-        "aster" to "ആസ്റ്റർ മെയിൽ",
-        "indic keyboard" to "ഇൻഡിക് കീബോർഡ്",
-        "gboard" to "ഇൻഡിക് കീബോർഡ്",
-        "uber" to "ഊബർ",
-        "a maps" to "എ മാപ്പ്",
-        "maps" to "എ മാപ്പ്",
-        "google maps" to "എ മാപ്പ്",
-        "hdfc bank" to "എച്ച്ഡിഎഫ്സി ബാങ്ക്",
-        "ethiopian" to "എത്യോപ്യൻ എയർലൈൻസ്",
-        "anytime fitness" to "എനിടൈം ഫിറ്റ്നസ്",
-        "photos" to "എന്റെ ഫോട്ടോസ്",
-        "google photos" to "എന്റെ ഫോട്ടോസ്",
-        "gallery" to "എന്റെ ഫോട്ടോസ്",
-        "f-droid" to "എഫ് ഡ്രോയ്ഡ്",
-        "airtel" to "എയർടെൽ താങ്ക്സ്",
-        "airtel thanks" to "എയർടെൽ താങ്ക്സ്",
+    val allAvailableCities: List<WorldClockCity> = listOf(
+        WorldClockCity("jubail", "Al Jubail", "Asia/Riyadh"),
+        WorldClockCity("kerala", "Kerala", "Asia/Kolkata"),
+        WorldClockCity("riyadh", "Riyadh", "Asia/Riyadh"),
+        WorldClockCity("dubai", "Dubai", "Asia/Dubai"),
+        WorldClockCity("doha", "Doha", "Asia/Qatar"),
+        WorldClockCity("london", "London", "Europe/London"),
+        WorldClockCity("houston", "Houston", "America/Chicago"),
+        WorldClockCity("newyork", "New York", "America/New_York"),
+        WorldClockCity("milan", "Milan", "Europe/Rome"),
+        WorldClockCity("qidong", "Qidong", "Asia/Shanghai"),
+        WorldClockCity("maputo", "Maputo", "Africa/Maputo"),
+        WorldClockCity("singapore", "Singapore", "Asia/Singapore"),
+        WorldClockCity("tokyo", "Tokyo", "Asia/Tokyo"),
+        WorldClockCity("sydney", "Sydney", "Australia/Sydney"),
+        WorldClockCity("toronto", "Toronto", "America/Toronto"),
+        WorldClockCity("muscat", "Muscat", "Asia/Muscat"),
+        WorldClockCity("kuwait", "Kuwait City", "Asia/Kuwait"),
+        WorldClockCity("bahrain", "Manama", "Asia/Bahrain"),
+        WorldClockCity("berlin", "Berlin", "Europe/Berlin"),
+        WorldClockCity("paris", "Paris", "Europe/Paris")
+    )
+
+    private val cityCoordinates: Map<String, Pair<Double, Double>> = mapOf(
+        "al jubail" to (27.0046 to 49.6583),
+        "kerala" to (10.1632 to 76.6413),
+        "kochi" to (9.9312 to 76.2673),
+        "riyadh" to (24.7136 to 46.6753),
+        "dubai" to (25.2048 to 55.2708),
+        "doha" to (25.2854 to 51.5310),
+        "london" to (51.5072 to -0.1276),
+        "houston" to (29.7604 to -95.3698),
+        "new york" to (40.7128 to -74.0060),
+        "milan" to (45.4642 to 9.1900),
+        "qidong" to (31.8082 to 121.6574),
+        "maputo" to (-25.9692 to 32.5732)
+    )
+
+    private val knownMalayalamAppNames: Map<String, String> = mapOf(
         "whatsapp" to "വാട്ട്സാപ്പ്",
-        "chrome" to "ക്രോം ബ്രൗസർ",
+        "phone" to "ഫോൺ",
+        "contacts" to "കോൺടാക്റ്റുകൾ",
+        "messages" to "മെസേജ്",
         "gmail" to "ജീ മെയിൽ",
-        "phone" to "ഫോൺ വിളിക്കാം",
-        "contacts" to "കോൺടാക്ട്സ്",
-        "messages" to "മെസേജ് നോക്കൂ",
+        "chrome" to "ക്രോം",
         "youtube" to "യൂട്യൂബ്",
         "camera" to "ക്യാമറ",
+        "gallery" to "ഗാലറി",
+        "photos" to "ഫോട്ടോസ്",
+        "maps" to "മാപ്സ്",
         "settings" to "സെറ്റിംഗ്സ്",
         "calculator" to "കാൽക്കുലേറ്റർ",
         "calendar" to "കലണ്ടർ",
         "clock" to "ക്ലോക്ക്",
-        "play store" to "പ്ലേ സ്റ്റോർ",
-        "google play store" to "പ്ലേ സ്റ്റോർ",
         "files" to "ഫയലുകൾ",
-        "drive" to "ഗൂഗിൾ ഡ്രൈവ്",
-        "spotify" to "സ്പോട്ടിഫൈ",
-        "telegram" to "ടെലിഗ്രാം",
+        "play store" to "പ്ലേ സ്റ്റോർ",
+        "google" to "ഗൂഗിൾ",
         "instagram" to "ഇൻസ്റ്റാഗ്രാം",
         "facebook" to "ഫേസ്ബുക്ക്",
-        "buddha" to "Buddha"
+        "telegram" to "ടെലിഗ്രാം",
+        "spotify" to "സ്പോട്ടിഫൈ",
+        "weather" to "കാലാവസ്ഥ",
+        "drive" to "ഡ്രൈവ്",
+        "meet" to "മീറ്റ്",
+        "radio" to "റേഡിയോ",
+        "music" to "മ്യൂസിക്"
     )
 
-    val indexOrder = listOf(
-        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
-        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-        "അ", "ആ", "ഇ", "ഈ", "ഉ", "ഊ", "എ", "ഏ", "ഐ", "ഒ", "ഓ",
-        "ക", "ഖ", "ഗ", "ഘ", "ച", "ഛ", "ജ", "ഝ", "ട", "ഠ", "ഡ", "ഢ", "ണ",
-        "ത", "ഥ", "ദ", "ധ", "ന", "പ", "ഫ", "ബ", "ഭ", "മ",
-        "യ", "ര", "ല", "വ", "ശ", "ഷ", "സ", "ഹ", "ള", "ഴ", "റ", "#"
-    )
+    @SuppressLint("MissingPermission")
+    fun getCurrentCity(): String {
+        val manualCity = prefs.getString("current_city_manual", null)
+        if (!manualCity.isNullOrBlank()) return manualCity
 
-    // Curated popular world cities + every Android IANA ZoneId so user can choose ANY city
-    val popularWorldCities: List<WorldCityClock> by lazy {
-        val curated = listOf(
-            WorldCityClock("Kerala", "Asia/Kolkata"),
-            WorldCityClock("Kochi", "Asia/Kolkata"),
-            WorldCityClock("Thiruvananthapuram", "Asia/Kolkata"),
-            WorldCityClock("Kozhikode", "Asia/Kolkata"),
-            WorldCityClock("Bengaluru", "Asia/Kolkata"),
-            WorldCityClock("Mumbai", "Asia/Kolkata"),
-            WorldCityClock("New Delhi", "Asia/Kolkata"),
-            WorldCityClock("Al Jubail", "Asia/Riyadh"),
-            WorldCityClock("Riyadh", "Asia/Riyadh"),
-            WorldCityClock("Jeddah", "Asia/Riyadh"),
-            WorldCityClock("Dammam", "Asia/Riyadh"),
-            WorldCityClock("Dubai", "Asia/Dubai"),
-            WorldCityClock("Abu Dhabi", "Asia/Dubai"),
-            WorldCityClock("Sharjah", "Asia/Dubai"),
-            WorldCityClock("Doha", "Asia/Qatar"),
-            WorldCityClock("Muscat", "Asia/Muscat"),
-            WorldCityClock("Kuwait City", "Asia/Kuwait"),
-            WorldCityClock("Manama", "Asia/Bahrain"),
-            WorldCityClock("Houston", "America/Chicago"),
-            WorldCityClock("New York", "America/New_York"),
-            WorldCityClock("Los Angeles", "America/Los_Angeles"),
-            WorldCityClock("Chicago", "America/Chicago"),
-            WorldCityClock("Toronto", "America/Toronto"),
-            WorldCityClock("Vancouver", "America/Vancouver"),
-            WorldCityClock("London", "Europe/London"),
-            WorldCityClock("Milan", "Europe/Rome"),
-            WorldCityClock("Rome", "Europe/Rome"),
-            WorldCityClock("Paris", "Europe/Paris"),
-            WorldCityClock("Berlin", "Europe/Berlin"),
-            WorldCityClock("Frankfurt", "Europe/Berlin"),
-            WorldCityClock("Dublin", "Europe/Dublin"),
-            WorldCityClock("Zurich", "Europe/Zurich"),
-            WorldCityClock("Qidong", "Asia/Shanghai"),
-            WorldCityClock("Shanghai", "Asia/Shanghai"),
-            WorldCityClock("Beijing", "Asia/Shanghai"),
-            WorldCityClock("Singapore", "Asia/Singapore"),
-            WorldCityClock("Kuala Lumpur", "Asia/Kuala_Lumpur"),
-            WorldCityClock("Hong Kong", "Asia/Hong_Kong"),
-            WorldCityClock("Tokyo", "Asia/Tokyo"),
-            WorldCityClock("Seoul", "Asia/Seoul"),
-            WorldCityClock("Sydney", "Australia/Sydney"),
-            WorldCityClock("Melbourne", "Australia/Melbourne"),
-            WorldCityClock("Perth", "Australia/Perth"),
-            WorldCityClock("Auckland", "Pacific/Auckland"),
-            WorldCityClock("Maputo", "Africa/Maputo"),
-            WorldCityClock("Johannesburg", "Africa/Johannesburg"),
-            WorldCityClock("Nairobi", "Africa/Nairobi"),
-            WorldCityClock("Cairo", "Africa/Cairo")
-        )
-        val curatedNames = curated.map { it.cityName.lowercase() }.toSet()
-        val allZones = ZoneId.getAvailableZoneIds()
-            .filter { it.contains("/") && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
-            .sorted()
-            .mapNotNull { zone ->
-                val cityPart = zone.substringAfterLast("/").replace("_", " ")
-                if (cityPart.lowercase() in curatedNames) null
-                else WorldCityClock(cityPart, zone)
+        try {
+            val hasLoc = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasLoc) {
+                val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                val loc = lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                    ?: lm?.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+                if (loc != null && Geocoder.isPresent()) {
+                    @Suppress("DEPRECATION")
+                    val list = Geocoder(context, Locale.ENGLISH).getFromLocation(loc.latitude, loc.longitude, 1)
+                    val city = list?.firstOrNull()?.locality ?: list?.firstOrNull()?.subAdminArea
+                    if (!city.isNullOrBlank()) {
+                        prefs.edit().putString("detected_city_cache", city).apply()
+                        return city
+                    }
+                }
             }
-        curated + allZones
+        } catch (_: Exception) {
+        }
+
+        val cached = prefs.getString("detected_city_cache", null)
+        if (!cached.isNullOrBlank()) return cached
+
+        val tz = TimeZone.getDefault().id
+        return when {
+            tz.contains("Riyadh", ignoreCase = true) -> "Al Jubail"
+            tz.contains("Kolkata", ignoreCase = true) -> "Kerala"
+            tz.contains("Dubai", ignoreCase = true) -> "Dubai"
+            tz.contains("Qatar", ignoreCase = true) -> "Doha"
+            tz.contains("London", ignoreCase = true) -> "London"
+            tz.contains("Chicago", ignoreCase = true) -> "Houston"
+            tz.contains("Rome", ignoreCase = true) -> "Milan"
+            tz.contains("Shanghai", ignoreCase = true) -> "Qidong"
+            tz.contains("Maputo", ignoreCase = true) -> "Maputo"
+            else -> tz.substringAfterLast('/').replace('_', ' ').ifBlank { "Al Jubail" }
+        }
     }
 
-    fun getSavedWorldCities(): List<WorldCityClock> {
-        val raw = prefs.getString("world_cities_v1", null)
+    fun setCurrentCity(cityName: String) {
+        prefs.edit().putString("current_city_manual", cityName.trim()).apply()
+    }
+
+    suspend fun fetchLiveWeather(cityName: String): WeatherState = withContext(Dispatchers.IO) {
+        try {
+            val coords = cityCoordinates[cityName.lowercase(Locale.ROOT)] ?: (27.0046 to 49.6583)
+            val urlStr =
+                "https://api.open-meteo.com/v1/forecast?latitude=${coords.first}&longitude=${coords.second}&current_weather=true"
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val cw = json.getJSONObject("current_weather")
+            val temp = cw.getDouble("temperature").toInt()
+            val code = cw.getInt("weathercode")
+            val cond = when (code) {
+                0 -> "Clear"
+                1, 2 -> "Partly Cloudy"
+                3 -> "Cloudy"
+                45, 48 -> "Foggy"
+                51, 53, 55, 61, 63, 65 -> "Rain"
+                71, 73, 75 -> "Snow"
+                else -> "Clear"
+            }
+            WeatherState(tempC = "${temp}°", condition = cond, cityName = cityName)
+        } catch (_: Exception) {
+            WeatherState(tempC = "24°", condition = "Clear", cityName = cityName)
+        }
+    }
+
+    fun getWorldClockCities(): List<WorldClockCity> {
+        val raw = prefs.getString("world_clock_cities_json", null)
         if (raw.isNullOrBlank()) {
             return listOf(
-                WorldCityClock("Kerala", "Asia/Kolkata"),
-                WorldCityClock("Houston", "America/Chicago"),
-                WorldCityClock("Qidong", "Asia/Shanghai"),
-                WorldCityClock("Milan", "Europe/Rome"),
-                WorldCityClock("Maputo", "Africa/Maputo")
+                WorldClockCity("kerala", "Kerala", "Asia/Kolkata"),
+                WorldClockCity("london", "London", "Europe/London"),
+                WorldClockCity("houston", "Houston", "America/Chicago"),
+                WorldClockCity("milan", "Milan", "Europe/Rome")
             )
         }
-        return raw.split(";;").mapNotNull { entry ->
-            val parts = entry.split("|")
-            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                try {
-                    ZoneId.of(parts[1])
-                    WorldCityClock(parts[0], parts[1])
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
+        return try {
+            val arr = JSONArray(raw)
+            val out = mutableListOf<WorldClockCity>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                out.add(
+                    WorldClockCity(
+                        id = obj.getString("id"),
+                        name = obj.getString("name"),
+                        zoneId = obj.getString("zoneId")
+                    )
+                )
             }
+            out
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
-    fun saveWorldCities(cities: List<WorldCityClock>) {
-        val encoded = cities.joinToString(";;") { "${it.cityName}|${it.zoneId}" }
-        prefs.edit().putString("world_cities_v1", encoded).apply()
+    fun saveWorldClockCities(cities: List<WorldClockCity>) {
+        val arr = JSONArray()
+        cities.forEach {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("name", it.name)
+                put("zoneId", it.zoneId)
+            })
+        }
+        prefs.edit().putString("world_clock_cities_json", arr.toString()).apply()
     }
 
-    fun loadInstalledApps(useMalayalamNames: Boolean = true): List<InstalledApp> {
+    fun getShortcutSlots(): List<ShortcutSlot> {
+        return listOf(
+            ShortcutSlot(
+                id = "phone",
+                defaultTitle = "ഫോൺ\nവിളിക്കാം",
+                iconKey = "phone",
+                assignedPackage = prefs.getString("shortcut_phone", null),
+                fallbackPackages = listOf("com.samsung.android.dialer", "com.google.android.dialer", "com.android.dialer")
+            ),
+            ShortcutSlot(
+                id = "whatsapp",
+                defaultTitle = "വാട്ട്സാപ്പ്",
+                iconKey = "whatsapp",
+                assignedPackage = prefs.getString("shortcut_whatsapp", null),
+                fallbackPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+            ),
+            ShortcutSlot(
+                id = "gmail",
+                defaultTitle = "ജീ മെയിൽ",
+                iconKey = "gmail",
+                assignedPackage = prefs.getString("shortcut_gmail", null),
+                fallbackPackages = listOf("com.google.android.gm")
+            ),
+            ShortcutSlot(
+                id = "messages",
+                defaultTitle = "മെസേജ്\nനോക്കൂ",
+                iconKey = "messages",
+                assignedPackage = prefs.getString("shortcut_messages", null),
+                fallbackPackages = listOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms")
+            ),
+            ShortcutSlot(
+                id = "chrome",
+                defaultTitle = "ക്രോം\nബ്രൗസർ",
+                iconKey = "chrome",
+                assignedPackage = prefs.getString("shortcut_chrome", null),
+                fallbackPackages = listOf("com.android.chrome")
+            ),
+            ShortcutSlot(
+                id = "radio",
+                defaultTitle = "റേഡിയോ\nവെൽവെറ്റ്",
+                iconKey = "radio",
+                assignedPackage = prefs.getString("shortcut_radio", null),
+                fallbackPackages = listOf("com.google.android.apps.youtube.music", "com.spotify.music")
+            )
+        )
+    }
+
+    fun saveShortcutPackage(slotId: String, packageName: String) {
+        prefs.edit().putString("shortcut_$slotId", packageName).apply()
+    }
+
+    fun resolvePackageForShortcut(slot: ShortcutSlot): String? {
+        val pm = context.packageManager
+        if (!slot.assignedPackage.isNullOrBlank()) {
+            if (pm.getLaunchIntentForPackage(slot.assignedPackage) != null) {
+                return slot.assignedPackage
+            }
+        }
+        for (pkg in slot.fallbackPackages) {
+            if (pm.getLaunchIntentForPackage(pkg) != null) {
+                return pkg
+            }
+        }
+        return null
+    }
+
+    fun getSelectedTheme(): LauncherThemeOption {
+        val id = prefs.getString("selected_theme_id", LauncherThemeOption.WARM_CREAM.id)
+        return LauncherThemeOption.entries.firstOrNull { it.id == id } ?: LauncherThemeOption.WARM_CREAM
+    }
+
+    fun saveSelectedTheme(theme: LauncherThemeOption) {
+        prefs.edit().putString("selected_theme_id", theme.id).apply()
+    }
+
+    fun isDrawerMalayalam(): Boolean {
+        return prefs.getBoolean("drawer_language_malayalam", true)
+    }
+
+    fun setDrawerMalayalam(isMalayalam: Boolean) {
+        prefs.edit().putBoolean("drawer_language_malayalam", isMalayalam).apply()
+    }
+
+    fun getCreatorInfo(): CreatorInfo {
+        return CreatorInfo(
+            name = prefs.getString("creator_name", "Dony Joseph") ?: "Dony Joseph",
+            role = prefs.getString("creator_role", "Creator & Designer · Malayalam Material You Launcher")
+                ?: "Creator & Designer · Malayalam Material You Launcher",
+            bio = prefs.getString(
+                "creator_bio",
+                "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ Material You ഹോം സ്ക്രീൻ അനുഭവം."
+            ) ?: "",
+            contact = prefs.getString("creator_contact", "github.com/donyjoseph1990")
+                ?: "github.com/donyjoseph1990"
+        )
+    }
+
+    fun saveCreatorInfo(info: CreatorInfo) {
+        prefs.edit()
+            .putString("creator_name", info.name.trim())
+            .putString("creator_role", info.role.trim())
+            .putString("creator_bio", info.bio.trim())
+            .putString("creator_contact", info.contact.trim())
+            .apply()
+    }
+
+    fun isDefaultHomeLauncher(): Boolean {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val res = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        return res?.activityInfo?.packageName == context.packageName
+    }
+
+    fun buildDefaultLauncherIntent(): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = context.getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                return rm.createRequestRoleIntent(RoleManager.ROLE_HOME)
+            }
+        }
+        return Intent(Settings.ACTION_HOME_SETTINGS)
+    }
+
+    suspend fun loadInstalledApps(): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
-
         val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
-        val seenPackages = HashSet<String>()
-        val result = ArrayList<InstalledApp>()
+        val seen = HashSet<String>()
+        val list = mutableListOf<AppInfo>()
 
-        for (info in resolveInfos) {
-            val pkg = info.activityInfo?.packageName ?: continue
-            if (pkg == context.packageName) continue
-            if (!seenPackages.add(pkg)) continue
-
-            val rawLabel = info.loadLabel(pm)?.toString()?.trim().orEmpty()
-            if (rawLabel.isEmpty()) continue
-
-            val displayLabel = if (useMalayalamNames) {
-                malayalamAppNames[rawLabel.lowercase()] ?: rawLabel
-            } else {
-                rawLabel
+        for (ri in resolveInfos) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg == context.packageName || !seen.add(pkg)) continue
+            val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+            val icon = try {
+                ri.loadIcon(pm)
+            } catch (_: Exception) {
+                null
             }
+            val mlLabel = toMalayalamLabel(label)
+            val firstEn = label.firstOrNull()?.uppercaseChar()?.let {
+                if (it in 'A'..'Z') it.toString() else "#"
+            } ?: "#"
+            val firstMl = mlLabel.firstOrNull()?.let { ch ->
+                if (ch.code in 0x0D00..0x0D7F) ch.toString() else firstEn
+            } ?: firstEn
 
-            val groupLetter = extractGroupLetter(displayLabel)
-            result.add(
-                InstalledApp(
+            list.add(
+                AppInfo(
+                    label = label,
+                    malayalamLabel = mlLabel,
                     packageName = pkg,
-                    englishName = rawLabel,
-                    displayName = displayLabel,
-                    groupLetter = groupLetter
+                    icon = icon,
+                    englishGroup = firstEn,
+                    malayalamGroup = firstMl
                 )
             )
         }
-
-        return result.sortedWith(
-            compareBy<InstalledApp> {
-                val idx = indexOrder.indexOf(it.groupLetter)
-                if (idx == -1) 999 else idx
-            }.thenBy { it.displayName.lowercase() }
-        )
+        list.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
 
-    fun groupApps(apps: List<InstalledApp>): List<AppGroup> {
-        return apps
-            .groupBy { it.groupLetter }
-            .map { (letter, list) -> AppGroup(letter, list) }
-            .sortedBy {
-                val idx = indexOrder.indexOf(it.letter)
-                if (idx == -1) 999 else idx
+    private fun toMalayalamLabel(english: String): String {
+        val lower = english.lowercase(Locale.ROOT)
+        for ((k, v) in knownMalayalamAppNames) {
+            if (lower == k || lower.startsWith("$k ") || lower.endsWith(" $k")) {
+                return v
             }
-    }
-
-    private fun extractGroupLetter(label: String): String {
-        val firstChar = label.trim().firstOrNull() ?: return "#"
-        return when {
-            firstChar in '\u0D00'..'\u0D7F' -> firstChar.toString()
-            firstChar.isLetter() -> firstChar.uppercaseChar().toString()
-            else -> "#"
         }
-    }
+        val sb = StringBuilder()
+        var i = 0
+        val s = english.trim()
+        while (i < s.length) {
+            val c = s[i].lowercaseChar()
+            val next = if (i + 1 < s.length) s[i + 1].lowercaseChar() else ' '
+            val atWordStart = (i == 0 || !s[i - 1].isLetter())
 
-    fun launchApp(packageName: String): Boolean {
-        return try {
-            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-            if (launchIntent != null) {
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launchIntent)
-                true
-            } else {
-                false
+            if (!c.isLetter()) {
+                sb.append(s[i])
+                i++
+                continue
             }
-        } catch (e: Exception) {
-            false
-        }
-    }
 
-    fun launchShortcut(shortcutId: String, preferredPackages: List<String>, fallbackAction: String) {
-        val savedPkg = prefs.getString("shortcut_$shortcutId", null)
-        if (!savedPkg.isNullOrEmpty() && launchApp(savedPkg)) {
-            return
-        }
+            if (atWordStart && c in listOf('a', 'e', 'i', 'o', 'u')) {
+                when {
+                    c == 'a' && next == 'a' -> { sb.append('ആ'); i += 2 }
+                    c == 'a' -> { sb.append('അ'); i++ }
+                    c == 'e' && next == 'e' -> { sb.append('ഈ'); i += 2 }
+                    c == 'e' -> { sb.append('എ'); i++ }
+                    c == 'i' -> { sb.append('ഇ'); i++ }
+                    c == 'o' -> { sb.append('ഒ'); i++ }
+                    c == 'u' -> { sb.append('ഉ'); i++ }
+                }
+                continue
+            }
 
-        for (pkg in preferredPackages) {
-            if (launchApp(pkg)) return
-        }
-
-        try {
-            val intent = when (fallbackAction) {
-                "DIAL" -> Intent(Intent.ACTION_DIAL)
-                "SMS" -> Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_APP_MESSAGING) }
-                "BROWSER" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
-                "EMAIL" -> Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_APP_EMAIL) }
-                "MUSIC" -> Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_APP_MUSIC) }
+            val two = "$c$next"
+            val cons: String? = when (two) {
+                "sh" -> { i += 2; "ഷ" }
+                "ch" -> { i += 2; "ച" }
+                "th" -> { i += 2; "ത" }
+                "ph" -> { i += 2; "ഫ" }
+                "bh" -> { i += 2; "ഭ" }
+                "kh" -> { i += 2; "ഖ" }
+                "gh" -> { i += 2; "ഘ" }
                 else -> null
             }
-            intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (intent != null) {
-                context.startActivity(intent)
+            val baseCons = cons ?: run {
+                i++
+                when (c) {
+                    'b' -> "ബ"
+                    'c' -> if (next in listOf('e', 'i', 'y')) "സ" else "ക"
+                    'd' -> "ഡ"
+                    'f' -> "ഫ"
+                    'g' -> "ഗ"
+                    'h' -> "ഹ"
+                    'j' -> "ജ"
+                    'k' -> "ക"
+                    'l' -> "ല"
+                    'm' -> "മ"
+                    'n' -> "ന"
+                    'p' -> "പ"
+                    'q' -> "ക്വ"
+                    'r' -> "ര"
+                    's' -> "സ"
+                    't' -> "ട"
+                    'v', 'w' -> "വ"
+                    'x' -> "ക്സ"
+                    'y' -> "യ"
+                    'z' -> "സ"
+                    else -> ""
+                }
             }
-        } catch (_: Exception) {
-        }
-    }
 
-    fun saveCustomShortcut(shortcutId: String, packageName: String) {
-        prefs.edit().putString("shortcut_$shortcutId", packageName).apply()
-    }
+            if (baseCons.isEmpty()) continue
+            sb.append(baseCons)
 
-    fun openAppInfo(packageName: String) {
-        try {
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", packageName, null)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (i < s.length && s[i].lowercaseChar() in listOf('a', 'e', 'i', 'o', 'u')) {
+                val v = s[i].lowercaseChar()
+                val v2 = if (i + 1 < s.length) s[i + 1].lowercaseChar() else ' '
+                when {
+                    v == 'a' && v2 == 'a' -> { sb.append('ാ'); i += 2 }
+                    v == 'a' -> { i++ }
+                    v == 'e' && v2 == 'e' -> { sb.append('ീ'); i += 2 }
+                    v == 'e' -> { sb.append('െ'); i++ }
+                    v == 'i' -> { sb.append('ി'); i++ }
+                    v == 'o' && v2 == 'o' -> { sb.append('ൂ'); i += 2 }
+                    v == 'o' -> { sb.append('ൊ'); i++ }
+                    v == 'u' -> { sb.append('ു'); i++ }
+                }
+            } else if (i >= s.length || !s[i].isLetter()) {
+                when (baseCons) {
+                    "ന" -> { sb.deleteCharAt(sb.length - 1); sb.append('ൻ') }
+                    "ര" -> { sb.deleteCharAt(sb.length - 1); sb.append('ർ') }
+                    "ല" -> { sb.deleteCharAt(sb.length - 1); sb.append('ൽ') }
+                    else -> sb.append('്')
+                }
             }
-            context.startActivity(intent)
-        } catch (_: Exception) {
         }
-    }
-
-    fun uninstallApp(packageName: String) {
-        try {
-            val intent = Intent(Intent.ACTION_DELETE).apply {
-                data = Uri.fromParts("package", packageName, null)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {
-        }
+        return sb.toString().ifBlank { english }
     }
 }

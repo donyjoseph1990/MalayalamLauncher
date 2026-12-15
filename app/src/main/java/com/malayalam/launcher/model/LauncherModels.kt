@@ -1,36 +1,68 @@
 package com.malayalam.launcher.model
 
-import androidx.compose.ui.graphics.vector.ImageVector
+import android.graphics.drawable.Drawable
 
-data class InstalledApp(
+data class AppInfo(
+    val label: String,
+    val malayalamLabel: String,
     val packageName: String,
-    val englishName: String,
-    val displayName: String,
-    val groupLetter: String
+    val icon: Drawable?,
+    val englishGroup: String,
+    val malayalamGroup: String
 )
 
-data class AppGroup(
-    val letter: String,
-    val apps: List<InstalledApp>
-)
-
-data class HomeShortcut(
+data class ShortcutSlot(
     val id: String,
-    val defaultMalayalamLabel: String,
-    val preferredPackages: List<String>,
-    val fallbackAction: String,
-    val icon: ImageVector,
-    val isLeftColumn: Boolean
+    val defaultTitle: String,
+    val iconKey: String,
+    val assignedPackage: String?,
+    val fallbackPackages: List<String>
 )
 
-data class WorldCityClock(
-    val cityName: String,
+data class WorldClockCity(
+    val id: String,
+    val name: String,
     val zoneId: String
 )
 
-data class HolidayItem(
-    val title: String,
-    val month: Int,
-    val dayOfMonth: Int,
-    val flags: String
+data class WeatherState(
+    val tempC: String = "--°",
+    val condition: String = "Clear",
+    val cityName: String = "Al Jubail"
 )
+
+data class HolidayCountry(
+    val flag: String,
+    val countryName: String,
+    val cities: String
+)
+
+data class HolidayItem(
+    val id: String,
+    val title: String,
+    val malayalamTitle: String,
+    val month: Int,
+    val day: Int,
+    val flags: List<String>,
+    val celebratingPlaces: List<HolidayCountry>,
+    val description: String
+)
+
+data class CreatorInfo(
+    val name: String,
+    val role: String,
+    val bio: String,
+    val contact: String
+)
+
+enum class LauncherThemeOption(
+    val id: String,
+    val displayName: String,
+    val malayalamName: String
+) {
+    WARM_CREAM("warm_cream", "Warm Cream", "വാം ക്രീം (Default)"),
+    SAGE_MIST("sage_mist", "Sage Mist", "സേജ് ഗ്രീൻ"),
+    OCEAN_BREEZE("ocean_breeze", "Ocean Breeze", "ഓഷ്യൻ ബ്ലൂ"),
+    LAVENDER_DUSK("lavender_dusk", "Lavender Dusk", "ലാവെൻഡർ"),
+    MIDNIGHT_DARK("midnight_dark", "Midnight Dark", "മിഡ്‌നൈറ്റ് ഡാർക്ക്")
+}
