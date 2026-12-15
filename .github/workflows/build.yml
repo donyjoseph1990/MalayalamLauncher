@@ -26,12 +26,12 @@ jobs:
           "$SDKMGR" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Setup Gradle
-        uses: gradle/actions@v4
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK and Release AAB
         run: |
-          if [ ! -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradle/wrapper/gradle-wrapper.properties ]; then
-            GVER=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' gradle/wrapper/gradle-wrapper.properties | head -n1 | sed 's/gradle-//')
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            GVER=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' gradle/wrapper/gradle-wrapper.properties 2>/dev/null | head -n1 | sed 's/gradle-//')
             gradle wrapper --gradle-version "${GVER:-8.11.1}"
           fi
           chmod +x gradlew
