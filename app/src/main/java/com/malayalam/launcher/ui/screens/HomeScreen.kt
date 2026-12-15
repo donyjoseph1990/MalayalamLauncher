@@ -211,7 +211,7 @@ fun HomeScreen(
                                             val launch = context.packageManager.getLaunchIntentForPackage(pkg)
                                             if (launch != null) {
                                                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                context.startActivity(launch)
+                                                repository.recordRecentApp(resolvedPkg); context.startActivity(launch)
                                                 break
                                             }
                                         }
@@ -503,7 +503,7 @@ fun HomeScreen(
                                 }
                                 if (launch != null) {
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(launch)
+                                    repository.recordRecentApp(resolvedPkg); context.startActivity(launch)
                                 } else {
                                     editingShortcut = slot
                                 }
@@ -542,7 +542,7 @@ fun HomeScreen(
                                 }
                                 if (launch != null) {
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(launch)
+                                    repository.recordRecentApp(resolvedPkg); context.startActivity(launch)
                                 } else {
                                     editingShortcut = slot
                                 }

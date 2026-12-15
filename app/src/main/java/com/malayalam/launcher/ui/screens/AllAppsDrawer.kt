@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +60,13 @@ fun AllAppsDrawer(
     var searchQuery by remember { mutableStateOf("") }
     var selectedAppForOptions by remember { mutableStateOf<AppInfo?>(null) }
     var activeScrubLetter by remember { mutableStateOf<String?>(null) }
+    var recentPackages by remember { mutableStateOf(repository.getRecentAppPackages()) }
+
+    val recentApps = remember(installedApps, recentPackages) {
+        recentPackages.mapNotNull { pkg ->
+            installedApps.firstOrNull { it.packageName == pkg }
+        }
+    }
 
     val filteredApps = remember(installedApps, searchQuery, isMalayalam) {
         val base = if (searchQuery.isBlank()) {
@@ -84,6 +92,8 @@ fun AllAppsDrawer(
     }
 
     val groupKeys = remember(groupedApps) { groupedApps.keys.toList() }
+    val showRecentCard = searchQuery.isBlank() && recentApps.isNotEmpty()
+    val headerOffset = if (showRecentCard) 1 else 0
 
     Box(
         modifier = Modifier
@@ -200,7 +210,6 @@ fun AllAppsDrawer(
             )
 
             Spacer(modifier = Modifier.height(10.dp))
-
             Row(modifier = Modifier.weight(1f)) {
                 LazyColumn(
                     state = listState,
@@ -209,6 +218,80 @@ fun AllAppsDrawer(
                         .padding(end = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (showRecentCard) {
+                        item(key = "recent_apps_card") {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = palette.heroCardSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = if (isMalayalam) "അടുത്തിടെ ഉപയോഗിച്ചവ" else "Recent Apps",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accent
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        recentApps.forEach { app ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        val intent = context.packageManager
+                                                            .getLaunchIntentForPackage(app.packageName)
+                                                        if (intent != null) {
+                                                            repository.recordRecentApp(app.packageName)
+                                                            recentPackages = repository.getRecentAppPackages()
+                                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            context.startActivity(intent)
+                                                            onClose()
+                                                        }
+                                                    }
+                                                    .padding(vertical = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                val bmp = remember(app.packageName) {
+                                                    try {
+                                                        app.icon?.toBitmap(64, 64)?.asImageBitmap()
+                                                    } catch (_: Exception) {
+                                                        null
+                                                    }
+                                                }
+                                                if (bmp != null) {
+                                                    Image(
+                                                        bitmap = bmp,
+                                                        contentDescription = app.label,
+                                                        modifier = Modifier
+                                                            .size(36.dp)
+                                                            .clip(CircleShape)
+                                                    )
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                }
+                                                Text(
+                                                    text = if (isMalayalam) app.malayalamLabel else app.label,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     groupKeys.forEach { letter ->
                         val appsInGroup = groupedApps[letter].orEmpty()
                         item(key = "group_$letter") {
@@ -238,6 +321,8 @@ fun AllAppsDrawer(
                                                         val intent = context.packageManager
                                                             .getLaunchIntentForPackage(app.packageName)
                                                         if (intent != null) {
+                                                            repository.recordRecentApp(app.packageName)
+                                                            recentPackages = repository.getRecentAppPackages()
                                                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                             context.startActivity(intent)
                                                             onClose()
@@ -304,7 +389,7 @@ fun AllAppsDrawer(
                         modifier = Modifier
                             .width(24.dp)
                             .fillMaxHeight()
-                            .pointerInput(groupKeys) {
+                            .pointerInput(groupKeys, headerOffset) {
                                 detectVerticalDragGestures(
                                     onDragEnd = { activeScrubLetter = null },
                                     onDragCancel = { activeScrubLetter = null },
@@ -314,7 +399,7 @@ fun AllAppsDrawer(
                                         val idx = (ratio * groupKeys.size).toInt().coerceIn(0, groupKeys.lastIndex)
                                         activeScrubLetter = groupKeys[idx]
                                         scope.launch {
-                                            listState.scrollToItem(idx)
+                                            listState.scrollToItem(idx + headerOffset)
                                         }
                                     }
                                 )
@@ -331,7 +416,7 @@ fun AllAppsDrawer(
                                 modifier = Modifier.clickable {
                                     val idx = groupKeys.indexOf(letter)
                                     if (idx >= 0) {
-                                        scope.launch { listState.scrollToItem(idx) }
+                                        scope.launch { listState.scrollToItem(idx + headerOffset) }
                                     }
                                 }
                             )

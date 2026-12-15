@@ -306,6 +306,18 @@ class AppRepository(private val context: Context) {
     }
 
     // Backend-only Creator Details (Edit here in code)
+    fun recordRecentApp(packageName: String) {
+        val current = getRecentAppPackages().toMutableList()
+        current.remove(packageName)
+        current.add(0, packageName)
+        prefs.edit().putString("recent_apps_csv", current.take(4).joinToString(",")).apply()
+    }
+
+    fun getRecentAppPackages(): List<String> {
+        val raw = prefs.getString("recent_apps_csv", "") ?: ""
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
     fun getCreatorInfo(): CreatorInfo {
         return CreatorInfo(
             name = "Dony Joseph",
