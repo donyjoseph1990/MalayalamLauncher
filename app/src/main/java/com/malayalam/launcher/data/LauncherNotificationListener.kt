@@ -6,6 +6,7 @@ import android.content.Context
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.malayalam.launcher.model.AppBadgeCount
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,14 +40,14 @@ class LauncherNotificationListener : NotificationListenerService() {
                 val count = if (sbn.notification.number > 1) sbn.notification.number else 1
                 map[pkg] = (map[pkg] ?: 0) + count
             }
-            _unreadCounts.value = map
+            _unreadBadges.value = map.map { AppBadgeCount(it.key, it.value) }
         } catch (_: Exception) {
         }
     }
 
     companion object {
-        private val _unreadCounts = MutableStateFlow>(emptyMap())
-        val unreadCounts: StateFlow> = _unreadCounts.asStateFlow()
+        private val _unreadBadges = MutableStateFlow<List<AppBadgeCount>>(emptyList())
+        val unreadBadges: StateFlow<List<AppBadgeCount>> = _unreadBadges.asStateFlow()
 
         fun isPermissionGranted(context: Context): Boolean {
             val flat = Settings.Secure.getString(

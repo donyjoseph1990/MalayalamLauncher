@@ -11,6 +11,11 @@ data class AppInfo(
     val malayalamGroup: String
 )
 
+data class AppBadgeCount(
+    val packageName: String,
+    val count: Int
+)
+
 data class ShortcutSlot(
     val id: String,
     val defaultTitle: String,
@@ -46,6 +51,22 @@ data class HolidayItem(
     val flags: List<String>,
     val celebratingPlaces: List<HolidayCountry>,
     val description: String
+)
+
+data class UpcomingHoliday(
+    val item: HolidayItem,
+    val daysLeft: Long
+)
+
+data class CityCoord(
+    val cityKey: String,
+    val lat: Double,
+    val lon: Double
+)
+
+data class KnownAppName(
+    val en: String,
+    val ml: String
 )
 
 data class CreatorInfo(

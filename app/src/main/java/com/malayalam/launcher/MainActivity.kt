@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
             var isDrawerOpen by remember { mutableStateOf(false) }
             var showLauncherMenu by remember { mutableStateOf(openedFromAppIcon) }
 
-            val unreadCounts by LauncherNotificationListener.unreadCounts.collectAsState()
+            val unreadBadges by LauncherNotificationListener.unreadBadges.collectAsState()
             val isDefaultHome = remember(tick) { repository.isDefaultHomeLauncher() }
 
             LaunchedEffect(Unit) {
@@ -66,14 +66,14 @@ class MainActivity : ComponentActivity() {
                     AllAppsDrawer(
                         repository = repository,
                         installedApps = installedApps,
-                        unreadCounts = unreadCounts,
+                        unreadBadges = unreadBadges,
                         onClose = { isDrawerOpen = false }
                     )
                 } else {
                     HomeScreen(
                         repository = repository,
                         installedApps = installedApps,
-                        unreadCounts = unreadCounts,
+                        unreadBadges = unreadBadges,
                         isDefaultHome = isDefaultHome,
                         onRequestSetDefaultHome = {
                             defaultHomeLauncher.launch(repository.buildDefaultLauncherIntent())

@@ -12,7 +12,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.malayalam.launcher.model.AppInfo
+import com.malayalam.launcher.model.CityCoord
 import com.malayalam.launcher.model.CreatorInfo
+import com.malayalam.launcher.model.KnownAppName
 import com.malayalam.launcher.model.LauncherThemeOption
 import com.malayalam.launcher.model.ShortcutSlot
 import com.malayalam.launcher.model.WeatherState
@@ -53,49 +55,49 @@ class AppRepository(private val context: Context) {
         WorldClockCity("paris", "Paris", "Europe/Paris")
     )
 
-    private val cityCoordinates: Map<String, Pair<Double, Double>> = mapOf(
-        "al jubail" to (27.0046 to 49.6583),
-        "kerala" to (10.1632 to 76.6413),
-        "kochi" to (9.9312 to 76.2673),
-        "riyadh" to (24.7136 to 46.6753),
-        "dubai" to (25.2048 to 55.2708),
-        "doha" to (25.2854 to 51.5310),
-        "london" to (51.5072 to -0.1276),
-        "houston" to (29.7604 to -95.3698),
-        "new york" to (40.7128 to -74.0060),
-        "milan" to (45.4642 to 9.1900),
-        "qidong" to (31.8082 to 121.6574),
-        "maputo" to (-25.9692 to 32.5732)
+    private val cityCoordinates: List<CityCoord> = listOf(
+        CityCoord("al jubail", 27.0046, 49.6583),
+        CityCoord("kerala", 10.1632, 76.6413),
+        CityCoord("kochi", 9.9312, 76.2673),
+        CityCoord("riyadh", 24.7136, 46.6753),
+        CityCoord("dubai", 25.2048, 55.2708),
+        CityCoord("doha", 25.2854, 51.5310),
+        CityCoord("london", 51.5072, -0.1276),
+        CityCoord("houston", 29.7604, -95.3698),
+        CityCoord("new york", 40.7128, -74.0060),
+        CityCoord("milan", 45.4642, 9.1900),
+        CityCoord("qidong", 31.8082, 121.6574),
+        CityCoord("maputo", -25.9692, 32.5732)
     )
 
-    private val knownMalayalamAppNames: Map<String, String> = mapOf(
-        "whatsapp" to "വാട്ട്സാപ്പ്",
-        "phone" to "ഫോൺ",
-        "contacts" to "കോൺടാക്റ്റുകൾ",
-        "messages" to "മെസേജ്",
-        "gmail" to "ജീ മെയിൽ",
-        "chrome" to "ക്രോം",
-        "youtube" to "യൂട്യൂബ്",
-        "camera" to "ക്യാമറ",
-        "gallery" to "ഗാലറി",
-        "photos" to "ഫോട്ടോസ്",
-        "maps" to "മാപ്സ്",
-        "settings" to "സെറ്റിംഗ്സ്",
-        "calculator" to "കാൽക്കുലേറ്റർ",
-        "calendar" to "കലണ്ടർ",
-        "clock" to "ക്ലോക്ക്",
-        "files" to "ഫയലുകൾ",
-        "play store" to "പ്ലേ സ്റ്റോർ",
-        "google" to "ഗൂഗിൾ",
-        "instagram" to "ഇൻസ്റ്റാഗ്രാം",
-        "facebook" to "ഫേസ്ബുക്ക്",
-        "telegram" to "ടെലിഗ്രാം",
-        "spotify" to "സ്പോട്ടിഫൈ",
-        "weather" to "കാലാവസ്ഥ",
-        "drive" to "ഡ്രൈവ്",
-        "meet" to "മീറ്റ്",
-        "radio" to "റേഡിയോ",
-        "music" to "മ്യൂസിക്"
+    private val knownMalayalamAppNames: List<KnownAppName> = listOf(
+        KnownAppName("whatsapp", "വാട്ട്സാപ്പ്"),
+        KnownAppName("phone", "ഫോൺ"),
+        KnownAppName("contacts", "കോൺടാക്റ്റുകൾ"),
+        KnownAppName("messages", "മെസേജ്"),
+        KnownAppName("gmail", "ജീ മെയിൽ"),
+        KnownAppName("chrome", "ക്രോം"),
+        KnownAppName("youtube", "യൂട്യൂബ്"),
+        KnownAppName("camera", "ക്യാമറ"),
+        KnownAppName("gallery", "ഗാലറി"),
+        KnownAppName("photos", "ഫോട്ടോസ്"),
+        KnownAppName("maps", "മാപ്സ്"),
+        KnownAppName("settings", "സെറ്റിംഗ്സ്"),
+        KnownAppName("calculator", "കാൽക്കുലേറ്റർ"),
+        KnownAppName("calendar", "കലണ്ടർ"),
+        KnownAppName("clock", "ക്ലോക്ക്"),
+        KnownAppName("files", "ഫയലുകൾ"),
+        KnownAppName("play store", "പ്ലേ സ്റ്റോർ"),
+        KnownAppName("google", "ഗൂഗിൾ"),
+        KnownAppName("instagram", "ഇൻസ്റ്റാഗ്രാം"),
+        KnownAppName("facebook", "ഫേസ്ബുക്ക്"),
+        KnownAppName("telegram", "ടെലിഗ്രാം"),
+        KnownAppName("spotify", "സ്പോട്ടിഫൈ"),
+        KnownAppName("weather", "കാലാവസ്ഥ"),
+        KnownAppName("drive", "ഡ്രൈവ്"),
+        KnownAppName("meet", "മീറ്റ്"),
+        KnownAppName("radio", "റേഡിയോ"),
+        KnownAppName("music", "മ്യൂസിക്")
     )
 
     @SuppressLint("MissingPermission")
@@ -149,9 +151,12 @@ class AppRepository(private val context: Context) {
 
     suspend fun fetchLiveWeather(cityName: String): WeatherState = withContext(Dispatchers.IO) {
         try {
-            val coords = cityCoordinates[cityName.lowercase(Locale.ROOT)] ?: (27.0046 to 49.6583)
+            val lower = cityName.lowercase(Locale.ROOT)
+            val found = cityCoordinates.firstOrNull { it.cityKey == lower }
+            val lat = found?.lat ?: 27.0046
+            val lon = found?.lon ?: 49.6583
             val urlStr =
-                "https://api.open-meteo.com/v1/forecast?latitude=${coords.first}&longitude=${coords.second}&current_weather=true"
+                "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
@@ -381,9 +386,9 @@ class AppRepository(private val context: Context) {
 
     private fun toMalayalamLabel(english: String): String {
         val lower = english.lowercase(Locale.ROOT)
-        for ((k, v) in knownMalayalamAppNames) {
-            if (lower == k || lower.startsWith("$k ") || lower.endsWith(" $k")) {
-                return v
+        for (item in knownMalayalamAppNames) {
+            if (lower == item.en || lower.startsWith("${item.en} ") || lower.endsWith(" ${item.en}")) {
+                return item.ml
             }
         }
         val sb = StringBuilder()

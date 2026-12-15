@@ -2,6 +2,7 @@ package com.malayalam.launcher.data
 
 import com.malayalam.launcher.model.HolidayCountry
 import com.malayalam.launcher.model.HolidayItem
+import com.malayalam.launcher.model.UpcomingHoliday
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -68,7 +69,7 @@ object MalayalamCalendarHelper {
         return "$malMonth$malDay, $kollamYear · $nakshatra"
     }
 
-    fun getUpcomingHolidays(today: LocalDate): List<Pair<HolidayItem, Long>> {
+    fun getUpcomingHolidays(today: LocalDate): List<UpcomingHoliday> {
         val all = listOf(
             HolidayItem(
                 id = "new_year",
@@ -201,7 +202,7 @@ object MalayalamCalendarHelper {
                 target = target.plusYears(1)
             }
             val daysUntil = ChronoUnit.DAYS.between(today, target)
-            item to daysUntil
-        }.sortedBy { it.second }.take(2)
+            UpcomingHoliday(item, daysUntil)
+        }.sortedBy { it.daysLeft }.take(2)
     }
 }

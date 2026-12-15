@@ -39,9 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.malayalam.launcher.data.AppRepository
 import com.malayalam.launcher.data.MalayalamCalendarHelper
+import com.malayalam.launcher.model.AppBadgeCount
 import com.malayalam.launcher.model.AppInfo
-import com.malayalam.launcher.model.HolidayItem
 import com.malayalam.launcher.model.ShortcutSlot
+import com.malayalam.launcher.model.UpcomingHoliday
 import com.malayalam.launcher.model.WeatherState
 import com.malayalam.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
@@ -57,7 +58,7 @@ import java.util.Locale
 fun HomeScreen(
     repository: AppRepository,
     installedApps: List<AppInfo>,
-    unreadCounts: Map<String, Int>,
+    unreadBadges: List<AppBadgeCount>,
     isDefaultHome: Boolean,
     onRequestSetDefaultHome: () -> Unit,
     onOpenDrawer: () -> Unit,
@@ -74,7 +75,7 @@ fun HomeScreen(
 
     var showCitySelector by remember { mutableStateOf(false) }
     var showCurrentCityDialog by remember { mutableStateOf(false) }
-    var selectedHoliday by remember { mutableStateOf<Pair<HolidayItem, Long>?>(null) }
+    var selectedHoliday by remember { mutableStateOf<UpcomingHoliday?>(null) }
     var editingShortcut by remember { mutableStateOf<ShortcutSlot?>(null) }
 
     LaunchedEffect(Unit) {
@@ -314,6 +315,7 @@ fun HomeScreen(
                     )
                 }
             }
+
             Surface(
                 onClick = { showCitySelector = true },
                 shape = RoundedCornerShape(24.dp),
@@ -400,7 +402,9 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    upcomingHolidays.forEach { (holiday, daysLeft) ->
+                    upcomingHolidays.forEach { entry ->
+                        val holiday = entry.item
+                        val daysLeft = entry.daysLeft
                         val dateBadge = LocalDate.of(today.year, holiday.month, holiday.day)
                             .format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
                         val countdown = when (daysLeft) {
@@ -413,7 +417,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { selectedHoliday = holiday to daysLeft }
+                                .clickable { selectedHoliday = entry }
                                 .padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -461,7 +465,9 @@ fun HomeScreen(
                 ) {
                     leftSlots.forEach { slot ->
                         val resolvedPkg = repository.resolvePackageForShortcut(slot)
-                        val unread = resolvedPkg?.let { unreadCounts[it] ?: 0 } ?: 0
+                        val unread = resolvedPkg?.let { pkg ->
+                            unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
+                        } ?: 0
                         ShortcutItemView(
                             slot = slot,
                             iconOnLeft = false,
@@ -498,7 +504,9 @@ fun HomeScreen(
                 ) {
                     rightSlots.forEach { slot ->
                         val resolvedPkg = repository.resolvePackageForShortcut(slot)
-                        val unread = resolvedPkg?.let { unreadCounts[it] ?: 0 } ?: 0
+                        val unread = resolvedPkg?.let { pkg ->
+                            unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
+                        } ?: 0
                         ShortcutItemView(
                             slot = slot,
                             iconOnLeft = true,
@@ -536,14 +544,16 @@ fun HomeScreen(
             }
         }
     }
-    selectedHoliday?.let { (holiday, daysLeft) ->
+    selectedHoliday?.let { entry ->
+        val holiday = entry.item
+        val daysLeft = entry.daysLeft
         AlertDialog(
             onDismissRequest = { selectedHoliday = null },
             containerColor = palette.cardSurface,
             title = {
                 Column {
                     Text(
-                        text = "${holiday.title} ·${holiday.malayalamTitle}",
+                        text = "${holiday.title} · ${holiday.malayalamTitle}",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
@@ -590,7 +600,7 @@ fun HomeScreen(
                                     .padding(10.dp)
                             ) {
                                 Text(
-                                    text = "${place.flag}${place.countryName}",
+                                    text = "${place.flag}  ${place.countryName}",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary

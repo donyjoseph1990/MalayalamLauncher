@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.malayalam.launcher.data.AppRepository
+import com.malayalam.launcher.model.AppBadgeCount
 import com.malayalam.launcher.model.AppInfo
 import com.malayalam.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.launch
@@ -45,7 +45,7 @@ import java.util.Locale
 fun AllAppsDrawer(
     repository: AppRepository,
     installedApps: List<AppInfo>,
-    unreadCounts: Map<String, Int>,
+    unreadBadges: List<AppBadgeCount>,
     onClose: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -200,6 +200,7 @@ fun AllAppsDrawer(
             )
 
             Spacer(modifier = Modifier.height(10.dp))
+
             Row(modifier = Modifier.weight(1f)) {
                 LazyColumn(
                     state = listState,
@@ -227,7 +228,7 @@ fun AllAppsDrawer(
                                         color = palette.accent
                                     )
                                     appsInGroup.forEach { app ->
-                                        val unread = unreadCounts[app.packageName] ?: 0
+                                        val unread = unreadBadges.firstOrNull { it.packageName == app.packageName }?.count ?: 0
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
