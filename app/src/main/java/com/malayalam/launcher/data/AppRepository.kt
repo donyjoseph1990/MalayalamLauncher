@@ -305,29 +305,15 @@ class AppRepository(private val context: Context) {
         prefs.edit().putBoolean("drawer_language_malayalam", isMalayalam).apply()
     }
 
+    // Backend-only Creator Details (Edit here in code)
     fun getCreatorInfo(): CreatorInfo {
         return CreatorInfo(
-            name = prefs.getString("creator_name", "Dony Joseph") ?: "Dony Joseph",
-            role = prefs.getString("creator_role", "Creator & Designer · Malayalam Material You Launcher")
-                ?: "Creator & Designer · Malayalam Material You Launcher",
-            bio = prefs.getString(
-                "creator_bio",
-                "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ Material You ഹോം സ്ക്രീൻ അനുഭവം."
-            ) ?: "",
-            contact = prefs.getString("creator_contact", "github.com/donyjoseph1990")
-                ?: "github.com/donyjoseph1990"
+            name = "Dony Joseph",
+            role = "Creator & Designer · Malayalam Material You Launcher",
+            bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ Material You ഹോം സ്ക്രീൻ അനുഭവം.",
+            contact = "github.com/donyjoseph1990"
         )
     }
-
-    fun saveCreatorInfo(info: CreatorInfo) {
-        prefs.edit()
-            .putString("creator_name", info.name.trim())
-            .putString("creator_role", info.role.trim())
-            .putString("creator_bio", info.bio.trim())
-            .putString("creator_contact", info.contact.trim())
-            .apply()
-    }
-
     fun isDefaultHomeLauncher(): Boolean {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val res = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)

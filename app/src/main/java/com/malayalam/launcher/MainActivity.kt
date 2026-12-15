@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import com.malayalam.launcher.data.AppRepository
 import com.malayalam.launcher.data.LauncherNotificationListener
 import com.malayalam.launcher.model.AppInfo
-import com.malayalam.launcher.model.CreatorInfo
 import com.malayalam.launcher.model.LauncherThemeOption
 import com.malayalam.launcher.ui.screens.AllAppsDrawer
 import com.malayalam.launcher.ui.screens.HomeScreen
@@ -124,15 +123,7 @@ private fun LauncherMenuAndCreatorDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
-
-    var creatorInfo by remember { mutableStateOf(repository.getCreatorInfo()) }
-    var isEditingCreator by remember { mutableStateOf(false) }
-
-    var editName by remember(creatorInfo) { mutableStateOf(creatorInfo.name) }
-    var editRole by remember(creatorInfo) { mutableStateOf(creatorInfo.role) }
-    var editBio by remember(creatorInfo) { mutableStateOf(creatorInfo.bio) }
-    var editContact by remember(creatorInfo) { mutableStateOf(creatorInfo.contact) }
-
+    val creatorInfo = remember { repository.getCreatorInfo() }
     val notifPermGranted = remember { LauncherNotificationListener.isPermissionGranted(context) }
 
     AlertDialog(
@@ -198,6 +189,7 @@ private fun LauncherMenuAndCreatorDialog(
                         }
                     }
                 }
+
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -249,103 +241,40 @@ private fun LauncherMenuAndCreatorDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Text(
+                                text = "Creator Details",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent
+                            )
+                            Text(
+                                text = creatorInfo.name,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary
+                            )
+                            if (creatorInfo.role.isNotBlank()) {
                                 Text(
-                                    text = "Creator Details",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.accent
-                                )
-                                Text(
-                                    text = if (isEditingCreator) "Cancel" else "+ Edit / Add",
+                                    text = creatorInfo.role,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.accent,
-                                    modifier = Modifier.clickable {
-                                        isEditingCreator = !isEditingCreator
-                                    }
+                                    color = palette.textSecondary
                                 )
                             }
-
-                            if (isEditingCreator) {
-                                OutlinedTextField(
-                                    value = editName,
-                                    onValueChange = { editName = it },
-                                    label = { Text("Creator Name") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = editRole,
-                                    onValueChange = { editRole = it },
-                                    label = { Text("Role / Title") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = editBio,
-                                    onValueChange = { editBio = it },
-                                    label = { Text("Description / Note") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = editContact,
-                                    onValueChange = { editContact = it },
-                                    label = { Text("Contact / Link") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Button(
-                                    onClick = {
-                                        val updated = CreatorInfo(
-                                            name = editName.ifBlank { "Dony Joseph" },
-                                            role = editRole,
-                                            bio = editBio,
-                                            contact = editContact
-                                        )
-                                        repository.saveCreatorInfo(updated)
-                                        creatorInfo = updated
-                                        isEditingCreator = false
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Save Creator Details", color = palette.badgeText)
-                                }
-                            } else {
+                            if (creatorInfo.bio.isNotBlank()) {
                                 Text(
-                                    text = creatorInfo.name,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = creatorInfo.bio,
+                                    fontSize = 12.sp,
                                     color = palette.textPrimary
                                 )
-                                if (creatorInfo.role.isNotBlank()) {
-                                    Text(
-                                        text = creatorInfo.role,
-                                        fontSize = 12.sp,
-                                        color = palette.textSecondary
-                                    )
-                                }
-                                if (creatorInfo.bio.isNotBlank()) {
-                                    Text(
-                                        text = creatorInfo.bio,
-                                        fontSize = 12.sp,
-                                        color = palette.textPrimary
-                                    )
-                                }
-                                if (creatorInfo.contact.isNotBlank()) {
-                                    Text(
-                                        text = creatorInfo.contact,
-                                        fontSize = 12.sp,
-                                        color = palette.accent
-                                    )
-                                }
+                            }
+                            if (creatorInfo.contact.isNotBlank()) {
+                                Text(
+                                    text = creatorInfo.contact,
+                                    fontSize = 12.sp,
+                                    color = palette.accent
+                                )
                             }
                         }
                     }

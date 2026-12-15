@@ -192,6 +192,31 @@ fun HomeScreen(
                         ) {
                             Text(
                                 text = timeText,
+                                modifier = Modifier.clickable {
+                                    val alarmIntent = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    try {
+                                        context.startActivity(alarmIntent)
+                                    } catch (_: Exception) {
+                                        val clockPkgs = listOf(
+                                            "com.google.android.deskclock",
+                                            "com.sec.android.app.clockpackage",
+                                            "com.android.deskclock",
+                                            "com.oneplus.deskclock",
+                                            "com.coloros.alarmclock",
+                                            "com.miui.clock"
+                                        )
+                                        for (pkg in clockPkgs) {
+                                            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                                            if (launch != null) {
+                                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                context.startActivity(launch)
+                                                break
+                                            }
+                                        }
+                                    }
+                                },
                                 fontSize = 56.sp,
                                 fontWeight = FontWeight.Light,
                                 color = palette.textPrimary,
