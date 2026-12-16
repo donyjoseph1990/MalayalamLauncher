@@ -1,5 +1,6 @@
 package com.malayalam.launcher
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.malayalam.launcher.data.AppRepository
 import com.malayalam.launcher.data.GitHubReleaseInfo
 import com.malayalam.launcher.data.GitHubUpdater
@@ -31,12 +33,15 @@ import com.malayalam.launcher.ui.screens.AllAppsDrawer
 import com.malayalam.launcher.ui.screens.HomeScreen
 import com.malayalam.launcher.ui.theme.LocalLauncherPalette
 import com.malayalam.launcher.ui.theme.MalayalamLauncherTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var repository: AppRepository
     private var defaultLauncherTick = mutableIntStateOf(0)
+    private var resumeTick = mutableIntStateOf(0)
     private var isDrawerOpenState = mutableStateOf(false)
     private var showLauncherMenuState = mutableStateOf(false)
 
@@ -59,6 +64,7 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
             val tick by defaultLauncherTick
+            val resTick by resumeTick
 
             var currentTheme by remember { mutableStateOf(repository.getSelectedTheme()) }
             var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
@@ -75,9 +81,29 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 installedApps = repository.loadInstalledApps()
-                val check = GitHubUpdater.checkForUpdate(context)
-                if (check is UpdateCheckResult.UpdateAvailable) {
-                    availableRelease = check.release
+                while (true) {
+                    val check = GitHubUpdater.checkForUpdate(context)
+                    if (check is UpdateCheckResult.UpdateAvailable) {
+                        availableRelease = check.release
+                        context.getSharedPreferences("malayalam_launcher_prefs", Context.MODE_PRIVATE)
+                            .edit().putString("last_daily_update_check", LocalDate.now().toString()).apply()
+                    }
+                    delay(6 * 60 * 60 * 1000L)
+                }
+            }
+
+            LaunchedEffect(resTick) {
+                if (resTick > 0 && availableRelease == null) {
+                    val prefs = context.getSharedPreferences("malayalam_launcher_prefs", Context.MODE_PRIVATE)
+                    val todayStr = LocalDate.now().toString()
+                    val lastChecked = prefs.getString("last_daily_update_check", "")
+                    if (lastChecked != todayStr) {
+                        val check = GitHubUpdater.checkForUpdate(context)
+                        prefs.edit().putString("last_daily_update_check", todayStr).apply()
+                        if (check is UpdateCheckResult.UpdateAvailable) {
+                            availableRelease = check.release
+                        }
+                    }
                 }
             }
 
@@ -130,12 +156,11 @@ class MainActivity : ComponentActivity() {
                     val updateHeader = "Doney's Update #$buildNum"
 
                     AlertDialog(
-                        onDismissRequest = {
-                            if (!isDownloadingUpdate) {
-                                availableRelease = null
-                                updateStatusNote = null
-                            }
-                        },
+                        onDismissRequest = { },
+                        properties = DialogProperties(
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false
+                        ),
                         containerColor = palette.cardSurface,
                         title = {
                             Column {
@@ -157,7 +182,7 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "പുതിയ അപ്‌ഡേറ്റ് ഡൗൺലോഡ് ചെയ്ത് ഇൻസ്റ്റാൾ ചെയ്യാം.",
+                                    text = "ഈ പുതിയ അപ്‌ഡേറ്റ് നിർബന്ധമാണ് (Mandatory Update). തുടരുന്നതിന് ദയവായി ഇപ്പോൾ തന്നെ അപ്‌ഡേറ്റ് ചെയ്യുക.",
                                     fontSize = 13.sp,
                                     color = palette.textPrimary
                                 )
@@ -198,11 +223,11 @@ class MainActivity : ComponentActivity() {
                                         isDownloadingUpdate = false
                                         when (outcome) {
                                             is InstallOutcome.InstallerLaunched -> {
-                                                availableRelease = null
+                                                updateStatusNote = "ഇൻസ്റ്റാളേഷൻ പൂർത്തിയാക്കുക..."
                                             }
                                             is InstallOutcome.PermissionRequired -> {
                                                 updateStatusNote =
-                                                    "Allow 'Install unknown apps' for Malayalam Launcher, then tap Download & Install again."
+                                                    "Allow 'Install unknown apps' for Malayalam Launcher, then tap Update Now again."
                                             }
                                             is InstallOutcome.Failed -> {
                                                 updateStatusNote = "Error: ${outcome.reason}"
@@ -210,22 +235,13 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = if (isDownloadingUpdate) "Downloading..." else "Download & Install",
+                                    text = if (isDownloadingUpdate) "Downloading..." else "Update Now",
                                     color = palette.badgeText
                                 )
-                            }
-                        },
-                        dismissButton = {
-                            if (!isDownloadingUpdate) {
-                                TextButton(onClick = {
-                                    availableRelease = null
-                                    updateStatusNote = null
-                                }) {
-                                    Text("Later", color = palette.textSecondary)
-                                }
                             }
                         }
                     )
@@ -237,6 +253,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         defaultLauncherTick.intValue++
+        resumeTick.intValue++
     }
 
     override fun onNewIntent(intent: Intent) {

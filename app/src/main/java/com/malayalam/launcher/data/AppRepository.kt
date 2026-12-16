@@ -457,15 +457,14 @@ class AppRepository(private val context: Context) {
             if (lower == item.en) return item.ml
         }
         for (item in knownMalayalamAppNames) {
-            if (item.en.length >= 4 && (lower.startsWith("${item.en} ") \vert{}\vert{} lower.endsWith(" ${item.en}"))) {
-                return item.ml
+            if (item.en.length >= 4) {
+                if (lower.startsWith(item.en + " ")) return item.ml
+                if (lower.endsWith(" " + item.en)) return item.ml
             }
         }
-
         val words = lower.split(" ").filter { it.isNotBlank() }
         return words.joinToString(" ") { transliterateWord(it) }.ifBlank { english }
     }
-
     private fun transliterateWord(word: String): String {
         for (item in knownMalayalamAppNames) {
             if (word == item.en) return item.ml
