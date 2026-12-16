@@ -74,6 +74,7 @@ fun HomeScreen(
     var shortcutRefreshTick by remember { mutableIntStateOf(0) }
 
     var showCitySelector by remember { mutableStateOf(false) }
+    var showQuickPanel by remember { mutableStateOf(false) }
     var showCurrentCityDialog by remember { mutableStateOf(false) }
     var selectedHoliday by remember { mutableStateOf<UpcomingHoliday?>(null) }
     var editingShortcut by remember { mutableStateOf<ResolvedShortcut?>(null) }
@@ -130,6 +131,8 @@ fun HomeScreen(
                     onDragEnd = {
                         if (totalDy < -90f || totalDx < -90f) {
                             onOpenDrawer()
+                        } else if (totalDx > 90f) {
+                            showQuickPanel = true
                         }
                     }
                 )
@@ -591,6 +594,17 @@ fun HomeScreen(
                 )
             }
         }
+        QuickEdgePanelOverlay(
+            repository = repository,
+            installedApps = installedApps,
+            isOpen = showQuickPanel,
+            onOpen = { showQuickPanel = true },
+            onClose = { showQuickPanel = false },
+            onOpenAllApps = {
+                showQuickPanel = false
+                onOpenDrawer()
+            }
+        )
     }
     selectedHoliday?.let { entry ->
         val holiday = entry.item

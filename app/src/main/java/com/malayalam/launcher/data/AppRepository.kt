@@ -500,6 +500,40 @@ class AppRepository(private val context: Context) {
         prefs.edit().putString("recent_apps_csv", current.joinToString(",")).commit()
     }
 
+    fun getQuickPanelPackages(installedApps: List<AppInfo>): List<String> {
+        val initialized = prefs.getBoolean("quick_panel_initialized", false)
+        if (!initialized && installedApps.isNotEmpty()) {
+            val preferred = listOf(
+                "com.samsung.android.app.notes",
+                "com.google.android.keep",
+                "com.sec.android.app.popupcalculator",
+                "com.google.android.calculator",
+                "com.samsung.android.calendar",
+                "com.google.android.calendar",
+                "com.sec.android.gallery3d",
+                "com.google.android.apps.photos",
+                "com.sec.android.app.myfiles",
+                "com.google.android.documentsui"
+            )
+            val defaults = preferred.filter { pkg -> installedApps.any { it.packageName == pkg } }.toMutableList()
+            for (app in installedApps) {
+                if (defaults.size >= 5) break
+                if (app.packageName !in defaults) defaults.add(app.packageName)
+            }
+            saveQuickPanelPackages(defaults)
+            return defaults
+        }
+        val raw = prefs.getString("quick_panel_packages_csv", "") ?: ""
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun saveQuickPanelPackages(packages: List<String>) {
+        prefs.edit()
+            .putBoolean("quick_panel_initialized", true)
+            .putString("quick_panel_packages_csv", packages.distinct().joinToString(","))
+            .commit()
+    }
+
     fun getRecentAppPackages(): List<String> {
         val raw = prefs.getString("recent_apps_csv", "") ?: ""
         return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
