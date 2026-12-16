@@ -29,6 +29,7 @@ import com.malayalam.launcher.data.LauncherNotificationListener
 import com.malayalam.launcher.data.UpdateCheckResult
 import com.malayalam.launcher.model.AppInfo
 import com.malayalam.launcher.model.LauncherThemeOption
+import com.malayalam.launcher.model.ShortcutMode
 import com.malayalam.launcher.ui.screens.AllAppsDrawer
 import com.malayalam.launcher.ui.screens.HomeScreen
 import com.malayalam.launcher.ui.theme.LocalLauncherPalette
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
             val resTick by resumeTick
 
             var currentTheme by remember { mutableStateOf(repository.getSelectedTheme()) }
+            var currentShortcutMode by remember { mutableStateOf(repository.getShortcutMode()) }
             var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
             var isDrawerOpen by isDrawerOpenState
             var showLauncherMenu by showLauncherMenuState
@@ -121,6 +123,7 @@ class MainActivity : ComponentActivity() {
                         repository = repository,
                         installedApps = installedApps,
                         unreadBadges = unreadBadges,
+                        shortcutMode = currentShortcutMode,
                         isDefaultHome = isDefaultHome,
                         onRequestSetDefaultHome = {
                             defaultHomeLauncher.launch(repository.buildDefaultLauncherIntent())
@@ -134,10 +137,15 @@ class MainActivity : ComponentActivity() {
                     LauncherMenuAndCreatorDialog(
                         repository = repository,
                         currentTheme = currentTheme,
+                        currentShortcutMode = currentShortcutMode,
                         isDefaultHome = isDefaultHome,
                         onSelectTheme = { theme ->
                             currentTheme = theme
                             repository.saveSelectedTheme(theme)
+                        },
+                        onSelectShortcutMode = { mode ->
+                            currentShortcutMode = mode
+                            repository.saveShortcutMode(mode)
                         },
                         onRequestSetDefaultHome = {
                             defaultHomeLauncher.launch(repository.buildDefaultLauncherIntent())
@@ -269,8 +277,10 @@ class MainActivity : ComponentActivity() {
 private fun LauncherMenuAndCreatorDialog(
     repository: AppRepository,
     currentTheme: LauncherThemeOption,
+    currentShortcutMode: ShortcutMode,
     isDefaultHome: Boolean,
     onSelectTheme: (LauncherThemeOption) -> Unit,
+    onSelectShortcutMode: (ShortcutMode) -> Unit,
     onRequestSetDefaultHome: () -> Unit,
     onReleaseFound: (GitHubReleaseInfo) -> Unit,
     onDismiss: () -> Unit
@@ -344,6 +354,48 @@ private fun LauncherMenuAndCreatorDialog(
                                         color = palette.textPrimary,
                                         fontSize = 12.sp
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.background
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Shortcut Preset (ഹോം ഷോർട്ട്കട്ടുകൾ)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent
+                            )
+                            ShortcutMode.entries.forEach { mode ->
+                                val selected = mode == currentShortcutMode
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelectShortcutMode(mode) }
+                                        .padding(vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${mode.label} · ${mode.malayalamLabel}",
+                                        fontSize = 13.sp,
+                                        color = palette.textPrimary,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                    if (selected) {
+                                        Text("✓", color = palette.accent, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }

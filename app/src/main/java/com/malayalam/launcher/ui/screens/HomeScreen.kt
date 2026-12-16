@@ -67,6 +67,7 @@ fun HomeScreen(
     repository: AppRepository,
     installedApps: List<AppInfo>,
     unreadBadges: List<AppBadgeCount>,
+    shortcutMode: ShortcutMode,
     isDefaultHome: Boolean,
     onRequestSetDefaultHome: () -> Unit,
     onOpenDrawer: () -> Unit,
@@ -79,7 +80,6 @@ fun HomeScreen(
     var currentCity by remember { mutableStateOf(repository.getCurrentCity()) }
     var weather by remember { mutableStateOf(WeatherState(cityName = currentCity)) }
     var worldCities by remember { mutableStateOf(repository.getWorldClockCities()) }
-    var shortcutMode by remember { mutableStateOf(repository.getShortcutMode()) }
     var shortcutRefreshTick by remember { mutableIntStateOf(0) }
 
     var showCitySelector by remember { mutableStateOf(false) }
@@ -147,8 +147,7 @@ fun HomeScreen(
             .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxSize()
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -186,6 +185,9 @@ fun HomeScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 1. HERO CLOCK & WEATHER CARD
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = palette.heroCardSurface,
@@ -353,7 +355,9 @@ fun HomeScreen(
                     )
                 }
             }
-            // 2. WORLD CLOCK CARD (4 Cities in 2x2 Grid, No Scroll, Same Card Format)
+
+            Spacer(modifier = Modifier.height(12.dp))
+            // 2. WORLD CLOCK CARD (Up to 4 Cities in 2x2 Grid, Clean Gap)
             Surface(
                 onClick = { showCitySelector = true },
                 shape = RoundedCornerShape(24.dp),
@@ -442,6 +446,8 @@ fun HomeScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
             // 3. UPCOMING HOLIDAYS CARD
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -496,123 +502,92 @@ fun HomeScreen(
                 }
             }
 
-            // 4. SHORTCUT MODE SELECTOR (Minimal | Business | Social) + 6 SHORTCUTS
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Spacer(modifier = Modifier.weight(1f))
+
+            // 4. CLEAN 2-COLUMN SHORTCUTS (Unchanged Icon/Text Sizes, Crisp 1-Line Labels)
+            val leftSlots = resolvedShortcuts.take(3)
+            val rightSlots = resolvedShortcuts.drop(3).take(3)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.cardSurface
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        ShortcutMode.entries.forEach { mode ->
-                            val active = mode == shortcutMode
-                            Surface(
-                                onClick = {
-                                    shortcutMode = mode
-                                    repository.saveShortcutMode(mode)
-                                },
-                                shape = RoundedCornerShape(15.dp),
-                                color = if (active) palette.accent else palette.cardSurface
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (active) palette.badgeText else palette.textSecondary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                    leftSlots.forEach { item ->
+                        val unread = item.packageName?.let { pkg ->
+                            unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
+                        } ?: 0
+                        ShortcutItemView(
+                            item = item,
+                            iconOnLeft = false,
+                            unreadCount = unread,
+                            onClick = {
+                                val launch = item.packageName?.let {
+                                    context.packageManager.getLaunchIntentForPackage(it)
+                                }
+                                if (launch != null) {
+                                    item.packageName?.let { repository.recordRecentApp(it) }
+                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(launch)
+                                } else {
+                                    editingShortcut = item
+                                }
+                            },
+                            onLongClick = { editingShortcut = item }
+                        )
                     }
                 }
 
-                val leftSlots = resolvedShortcuts.take(3)
-                val rightSlots = resolvedShortcuts.drop(3).take(3)
-
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(palette.divider)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalAlignment = Alignment.Start
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        leftSlots.forEach { item ->
-                            val unread = item.packageName?.let { pkg ->
-                                unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
-                            } ?: 0
-                            ShortcutItemView(
-                                item = item,
-                                iconOnLeft = false,
-                                unreadCount = unread,
-                                onClick = {
-                                    val launch = item.packageName?.let {
-                                        context.packageManager.getLaunchIntentForPackage(it)
-                                    }
-                                    if (launch != null) {
-                                        item.packageName?.let { repository.recordRecentApp(it) }
-                                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(launch)
-                                    } else {
-                                        editingShortcut = item
-                                    }
-                                },
-                                onLongClick = { editingShortcut = item }
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(palette.divider)
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
-                        rightSlots.forEach { item ->
-                            val unread = item.packageName?.let { pkg ->
-                                unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
-                            } ?: 0
-                            ShortcutItemView(
-                                item = item,
-                                iconOnLeft = true,
-                                unreadCount = unread,
-                                onClick = {
-                                    val launch = item.packageName?.let {
-                                        context.packageManager.getLaunchIntentForPackage(it)
-                                    }
-                                    if (launch != null) {
-                                        item.packageName?.let { repository.recordRecentApp(it) }
-                                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(launch)
-                                    } else {
-                                        editingShortcut = item
-                                    }
-                                },
-                                onLongClick = { editingShortcut = item }
-                            )
-                        }
+                    rightSlots.forEach { item ->
+                        val unread = item.packageName?.let { pkg ->
+                            unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
+                        } ?: 0
+                        ShortcutItemView(
+                            item = item,
+                            iconOnLeft = true,
+                            unreadCount = unread,
+                            onClick = {
+                                val launch = item.packageName?.let {
+                                    context.packageManager.getLaunchIntentForPackage(it)
+                                }
+                                if (launch != null) {
+                                    item.packageName?.let { repository.recordRecentApp(it) }
+                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(launch)
+                                } else {
+                                    editingShortcut = item
+                                }
+                            },
+                            onLongClick = { editingShortcut = item }
+                        )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.weight(1f))
 
             Box(
                 modifier = Modifier
@@ -1027,29 +1002,31 @@ private fun ShortcutItemView(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
         if (iconOnLeft) {
             ShortcutIconWithBadge(iconVector = iconVector, unreadCount = unreadCount)
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = item.title,
                 fontSize = 15.sp,
-                lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
                 color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Start
             )
         } else {
             Text(
                 text = item.title,
                 fontSize = 15.sp,
-                lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
                 color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             ShortcutIconWithBadge(iconVector = iconVector, unreadCount = unreadCount)
         }
     }
@@ -1062,7 +1039,7 @@ private fun ShortcutIconWithBadge(
 ) {
     val palette = LocalLauncherPalette.current
     Box(
-        modifier = Modifier.size(34.dp),
+        modifier = Modifier.size(32.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(

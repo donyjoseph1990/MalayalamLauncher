@@ -401,30 +401,30 @@ class AppRepository(private val context: Context) {
             if (!autoPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(autoPkg) != null) {
                 return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false)
             }
-            return com.malayalam.launcher.model.ResolvedShortcut(slot, "+ ആപ്പ്\nചേർക്കാം", "add", null, true)
+            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true)
         }
         return when (mode) {
             com.malayalam.launcher.model.ShortcutMode.MINIMAL -> {
                 val pay = resolvePaymentApp()
                 listOf(
-                    makeSlot("min_phone", "ഫോൺ\nവിളിക്കാം", "phone", resolveDefaultDialer()),
-                    makeSlot("min_msg", "മെസേജ്\nനോക്കൂ", "messages", resolveDefaultSms()),
+                    makeSlot("min_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
+                    makeSlot("min_msg", "മെസേജുകൾ", "messages", resolveDefaultSms()),
                     makeSlot("min_browser", "ബ്രൗസർ", "browser", resolveDefaultBrowser()),
                     makeSlot("min_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
-                    makeSlot("min_pay", pay?.second ?: "+ ആപ്പ്\nചേർക്കാം", if (pay != null) "payment" else "add", pay?.first),
-                    makeSlot("min_extra", "+ ആപ്പ്\nചേർക്കാം", "add", null)
+                    makeSlot("min_pay", pay?.second ?: "ചേർക്കുക", if (pay != null) "payment" else "add", pay?.first),
+                    makeSlot("min_extra", "ചേർക്കുക", "add", null)
                 )
             }
             com.malayalam.launcher.model.ShortcutMode.BUSINESS -> listOf(
-                makeSlot("biz_phone", "ഫോൺ\nവിളിക്കാം", "phone", resolveDefaultDialer()),
-                makeSlot("biz_msg", "മെസേജ്\nനോക്കൂ", "messages", resolveDefaultSms()),
+                makeSlot("biz_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
+                makeSlot("biz_msg", "മെസേജുകൾ", "messages", resolveDefaultSms()),
                 makeSlot("biz_notes", "നോട്ട്പാഡ്", "notepad", resolveNotepadPackage(installedApps)),
                 makeSlot("biz_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
-                makeSlot("biz_w4b", "വാട്ട്‌സ്ആപ്പ്\nബിസിനസ്", "whatsapp", "com.whatsapp.w4b"),
+                makeSlot("biz_w4b", "WA ബിസിനസ്", "whatsapp", "com.whatsapp.w4b"),
                 makeSlot("biz_gmail", "ജിമെയിൽ", "gmail", "com.google.android.gm")
             )
             com.malayalam.launcher.model.ShortcutMode.SOCIAL -> listOf(
-                makeSlot("soc_phone", "ഫോൺ\nവിളിക്കാം", "phone", resolveDefaultDialer()),
+                makeSlot("soc_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
                 makeSlot("soc_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
                 makeSlot("soc_wa", "വാട്ട്‌സ്ആപ്പ്", "whatsapp", "com.whatsapp"),
                 makeSlot("soc_fb", "ഫേസ്ബുക്ക്", "facebook", firstInstalled(listOf("com.facebook.katana", "com.facebook.lite"))),
