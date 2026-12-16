@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
@@ -432,12 +431,20 @@ fun BoxScope.QuickEdgePanelOverlay(
                         },
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Apps,
-                            contentDescription = "All Apps",
-                            tint = palette.textPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        val gridDotColor = palette.textPrimary
+                        Canvas(modifier = Modifier.size(20.dp)) {
+                            val r = 1.8.dp.toPx()
+                            val step = size.width / 4f
+                            for (row in 1..3) {
+                                for (col in 1..3) {
+                                    drawCircle(
+                                        color = gridDotColor,
+                                        radius = r,
+                                        center = Offset(step * col, step * row)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Surface(
