@@ -3,6 +3,13 @@ package com.malayalam.launcher.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -179,168 +186,178 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = palette.heroCardSurface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = palette.heroCardSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                         Row(
-                            verticalAlignment = Alignment.Bottom,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Text(
-                                text = timeText,
-                                modifier = Modifier.clickable {
-                                    val alarmIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = timeText,
+                                    modifier = Modifier.clickable {
+                                        val alarmIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        try {
+                                            context.startActivity(alarmIntent)
+                                        } catch (_: Exception) {
+                                            val clockPkgs = listOf(
+                                                "com.google.android.deskclock",
+                                                "com.sec.android.app.clockpackage",
+                                                "com.android.deskclock",
+                                                "com.oneplus.deskclock",
+                                                "com.coloros.alarmclock",
+                                                "com.miui.clock"
+                                            )
+                                            for (pkg in clockPkgs) {
+                                                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                                                if (launch != null) {
+                                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    context.startActivity(launch)
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    },
+                                    fontSize = 54.sp,
+                                    fontWeight = FontWeight.Light,
+                                    color = palette.textPrimary,
+                                    letterSpacing = (-1.5).sp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = currentCity,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(bottom = 10.dp)
+                                        .clickable { showCurrentCityDialog = true }
+                                )
+                            }
+
+                            Surface(
+                                onClick = {
+                                    val weatherIntent = Intent(Intent.ACTION_MAIN).apply {
+                                        addCategory(Intent.CATEGORY_APP_WEATHER)
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     }
                                     try {
-                                        context.startActivity(alarmIntent)
+                                        context.startActivity(weatherIntent)
                                     } catch (_: Exception) {
-                                        val clockPkgs = listOf(
-                                            "com.google.android.deskclock",
-                                            "com.sec.android.app.clockpackage",
-                                            "com.android.deskclock",
-                                            "com.oneplus.deskclock",
-                                            "com.coloros.alarmclock",
-                                            "com.miui.clock"
-                                        )
-                                        for (pkg in clockPkgs) {
-                                            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
-                                            if (launch != null) {
-                                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                context.startActivity(launch)
-                                                break
-                                            }
+                                        try {
+                                            val webWeather = Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse("https://www.google.com/search?q=weather+${Uri.encode(currentCity)}")
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            context.startActivity(webWeather)
+                                        } catch (_: Exception) {
                                         }
                                     }
                                 },
-                                fontSize = 54.sp,
-                                fontWeight = FontWeight.Light,
-                                color = palette.textPrimary,
-                                letterSpacing = (-1.5).sp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = currentCity,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .padding(bottom = 10.dp)
-                                    .clickable { showCurrentCityDialog = true }
-                            )
+                                shape = RoundedCornerShape(18.dp),
+                                color = palette.heroWeatherSurface
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.WbSunny,
+                                            contentDescription = "Weather",
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = weather.tempC,
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textPrimary
+                                        )
+                                    }
+                                    Text(
+                                        text = weather.condition,
+                                        fontSize = 11.sp,
+                                        color = palette.textSecondary
+                                    )
+                                    Text(
+                                        text = currentCity,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
 
-                        Surface(
-                            onClick = {
-                                val weatherIntent = Intent(Intent.ACTION_MAIN).apply {
-                                    addCategory(Intent.CATEGORY_APP_WEATHER)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                try {
-                                    context.startActivity(weatherIntent)
-                                } catch (_: Exception) {
-                                    try {
-                                        val webWeather = Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse("https://www.google.com/search?q=weather+${Uri.encode(currentCity)}")
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(webWeather)
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                            },
-                            shape = RoundedCornerShape(18.dp),
-                            color = palette.heroWeatherSurface
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.pillSurface
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.WbSunny,
-                                        contentDescription = "Weather",
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = weather.tempC,
-                                        fontSize = 19.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary
-                                    )
-                                }
                                 Text(
-                                    text = weather.condition,
-                                    fontSize = 11.sp,
-                                    color = palette.textSecondary
-                                )
-                                Text(
-                                    text = currentCity,
-                                    fontSize = 11.sp,
+                                    text = "W$weekNum",
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.pillSurface
+                            ) {
+                                Text(
+                                    text = "Day $dayOfYear/$totalDaysInYear",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = malGregorian,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = kollavarshamText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.accent
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.pillSurface
-                        ) {
-                            Text(
-                                text = "W$weekNum",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.textSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.pillSurface
-                        ) {
-                            Text(
-                                text = "Day $dayOfYear/$totalDaysInYear",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.textSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = malGregorian,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = kollavarshamText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.accent
+                }
+                val isChristmasSeason = (today.monthValue == 12 && today.dayOfMonth >= 20) || (today.monthValue == 1 && today.dayOfMonth <= 5)
+                if (isChristmasSeason) {
+                    SantaHatCardCornerOverlay(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = (-10).dp, y = (-15).dp)
                     )
                 }
             }
@@ -1130,4 +1147,120 @@ private fun tintDrawableToThemeColor(drawable: android.graphics.drawable.Drawabl
     }
     bmp.setPixels(pixels, 0, size, 0, 0, size, size)
     return bmp
+}
+
+@Composable
+private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "santaHat")
+    val swayAngle by infiniteTransition.animateFloat(
+        initialValue = -3.2f,
+        targetValue = 3.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "santaSway"
+    )
+
+    androidx.compose.foundation.Canvas(
+        modifier = modifier
+            .size(width = 76.dp, height = 68.dp)
+            .graphicsLayer {
+                rotationZ = swayAngle
+                transformOrigin = TransformOrigin(0.58f, 0.42f)
+            }
+    ) {
+        val w = size.width
+        val h = size.height
+
+        val shadowPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.24f, h * 0.44f)
+            cubicTo(w * 0.34f, h * 0.08f, w * 0.68f, h * 0.06f, w * 0.86f, h * 0.30f)
+            lineTo(w * 0.28f, h * 0.56f)
+            close()
+        }
+        drawPath(shadowPath, color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.14f))
+
+        val capPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.26f, h * 0.42f)
+            cubicTo(w * 0.34f, h * 0.06f, w * 0.66f, h * 0.04f, w * 0.84f, h * 0.27f)
+            lineTo(w * 0.27f, h * 0.52f)
+            close()
+        }
+        drawPath(
+            path = capPath,
+            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    androidx.compose.ui.graphics.Color(0xFFE53935),
+                    androidx.compose.ui.graphics.Color(0xFFC62828),
+                    androidx.compose.ui.graphics.Color(0xFF8E0000)
+                ),
+                start = androidx.compose.ui.geometry.Offset(w * 0.45f, h * 0.08f),
+                end = androidx.compose.ui.geometry.Offset(w * 0.65f, h * 0.48f)
+            )
+        )
+
+        val tailPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.38f, h * 0.16f)
+            cubicTo(w * 0.20f, h * 0.24f, w * 0.13f, h * 0.48f, w * 0.16f, h * 0.70f)
+            lineTo(w * 0.26f, h * 0.68f)
+            cubicTo(w * 0.25f, h * 0.50f, w * 0.30f, h * 0.36f, w * 0.44f, h * 0.28f)
+            close()
+        }
+        drawPath(
+            path = tailPath,
+            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                    androidx.compose.ui.graphics.Color(0xFF9A0007)
+                ),
+                start = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.20f),
+                end = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.70f)
+            )
+        )
+
+        drawCircle(
+            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.16f),
+            radius = 9.5.dp.toPx(),
+            center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.75f)
+        )
+        drawCircle(
+            color = androidx.compose.ui.graphics.Color(0xFFECEFF1),
+            radius = 9.dp.toPx(),
+            center = androidx.compose.ui.geometry.Offset(w * 0.17f, h * 0.73f)
+        )
+        drawCircle(
+            color = androidx.compose.ui.graphics.Color.White,
+            radius = 7.2.dp.toPx(),
+            center = androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.71f)
+        )
+
+        val brimPuffs = listOf(
+            Triple(0.24f, 0.49f, 7.5f),
+            Triple(0.35f, 0.44f, 8.2f),
+            Triple(0.47f, 0.39f, 8.5f),
+            Triple(0.59f, 0.34f, 8.5f),
+            Triple(0.71f, 0.29f, 8.2f),
+            Triple(0.82f, 0.25f, 7.2f)
+        )
+        for ((px, py, rDp) in brimPuffs) {
+            drawCircle(
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f),
+                radius = rDp.dp.toPx(),
+                center = androidx.compose.ui.geometry.Offset(w * px + 1.dp.toPx(), h * py + 2.dp.toPx())
+            )
+        }
+        for ((px, py, rDp) in brimPuffs) {
+            drawCircle(
+                color = androidx.compose.ui.graphics.Color(0xFFF5F7F8),
+                radius = rDp.dp.toPx(),
+                center = androidx.compose.ui.geometry.Offset(w * px, h * py)
+            )
+            drawCircle(
+                color = androidx.compose.ui.graphics.Color.White,
+                radius = (rDp * 0.76f).dp.toPx(),
+                center = androidx.compose.ui.geometry.Offset(w * px - 0.8.dp.toPx(), h * py - 1.dp.toPx())
+            )
+        }
+    }
 }
