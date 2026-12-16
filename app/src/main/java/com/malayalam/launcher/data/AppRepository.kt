@@ -320,10 +320,10 @@ class AppRepository(private val context: Context) {
 
     fun getCreatorInfo(): CreatorInfo {
         return CreatorInfo(
-            name = "Dony Joseph",
-            role = "Creator & Designer · Malayalam Material You Launcher",
-            bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ Material You ഹോം സ്ക്രീൻ അനുഭവം.",
-            contact = "github.com/donyjoseph1990"
+            name = "Doney Joseph joy ",
+            role = "Creator & Designer · DJ's Malayalam Minimalistic  Launcher",
+            bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ  ഹോം സ്ക്രീൻ അനുഭവം.",
+            contact = ""
         )
     }
     fun isDefaultHomeLauncher(): Boolean {
