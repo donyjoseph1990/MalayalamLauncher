@@ -71,11 +71,8 @@ class AppRepository(private val context: Context) {
     )
 
     private val knownMalayalamAppNames: List<KnownAppName> = listOf(
-        KnownAppName("whatsapp business", "WA ബിസിനസ്"),
-        KnownAppName("wa business", "WA ബിസിനസ്"),
+        KnownAppName("whatsapp business", "വാട്ട്‌സ്ആപ്പ് ബിസിനസ്"),
         KnownAppName("whatsapp", "വാട്ട്‌സ്ആപ്പ്"),
-        KnownAppName("wa", "WA"),
-        KnownAppName("business", "ബിസിനസ്"),
         KnownAppName("phone", "ഫോൺ"),
         KnownAppName("contacts", "കോൺടാക്റ്റുകൾ"),
         KnownAppName("messages", "മെസേജുകൾ"),
@@ -389,35 +386,6 @@ class AppRepository(private val context: Context) {
         }?.packageName
     }
 
-    private fun resolveIconKeyForApp(packageName: String, label: String): String {
-        val p = packageName.lowercase(Locale.ROOT)
-        val l = label.lowercase(Locale.ROOT)
-        return when {
-            p.contains("whatsapp") || l.contains("whatsapp") || l.startsWith("wa ") -> "whatsapp"
-            p.contains("dialer") || p.contains("telecom") || p.contains("contacts") || l.contains("phone") || l.contains("call") -> "phone"
-            p.contains("messaging") || p.contains("mms") || p.contains("telegram") || p.contains("orca") || l.contains("message") || l.contains("sms") -> "messages"
-            p.contains("chrome") || p.contains("browser") || p.contains("firefox") || p.contains("brave") || p.contains("emmx") || l.contains("browser") || l.contains("internet") -> "browser"
-            p.contains("camera") || l.contains("camera") -> "camera"
-            p.contains("gallery") || p.contains("photos") || l.contains("gallery") || l.contains("photo") -> "gallery"
-            p.contains(".gm") || p.contains("mail") || p.contains("outlook") || l.contains("mail") -> "gmail"
-            p.contains("note") || p.contains("keep") || p.contains("docs") || p.contains("word") || l.contains("note") || l.contains("memo") -> "notepad"
-            p.contains("paisa") || p.contains("phonepe") || p.contains("paytm") || p.contains("dreamplug") || p.contains("bank") || l.contains("pay") || l.contains("bank") -> "payment"
-            p.contains("youtube") || p.contains("netflix") || p.contains("hotstar") || p.contains("video") || l.contains("youtube") || l.contains("video") -> "youtube"
-            p.contains("music") || p.contains("spotify") || p.contains("radio") || l.contains("music") || l.contains("radio") -> "music"
-            p.contains("instagram") || l.contains("instagram") -> "instagram"
-            p.contains("facebook") || p.contains("linkedin") || p.contains("twitter") || l.contains("facebook") -> "facebook"
-            p.contains("maps") || l.contains("map") -> "maps"
-            p.contains("calc") || l.contains("calculator") -> "calculator"
-            p.contains("calendar") || l.contains("calendar") -> "calendar"
-            p.contains("clock") || p.contains("alarm") || l.contains("clock") -> "clock"
-            p.contains("settings") || l.contains("settings") -> "settings"
-            p.contains("files") || p.contains("myfiles") || p.contains("drive") || l.contains("file") -> "files"
-            p.contains("amazon") || p.contains("flipkart") || p.contains("noon") || p.contains("lulu") || l.contains("shop") -> "shopping"
-            p.contains("termux") || p.contains("github") || l.contains("termux") -> "terminal"
-            else -> "custom_app"
-        }
-    }
-
     fun getResolvedShortcuts(
         mode: com.malayalam.launcher.model.ShortcutMode,
         installedApps: List<AppInfo>
@@ -428,16 +396,12 @@ class AppRepository(private val context: Context) {
             val customPkg = slot.assignedPackage
             if (!customPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(customPkg) != null) {
                 val app = installedApps.firstOrNull { it.packageName == customPkg }
-                val resolvedTitle = app?.malayalamLabel ?: title
-                val resolvedKey = resolveIconKeyForApp(customPkg, app?.label ?: title)
-                val drawable = app?.icon ?: try { pm.getApplicationIcon(customPkg) } catch (_: Exception) { null }
-                return com.malayalam.launcher.model.ResolvedShortcut(slot, resolvedTitle, resolvedKey, customPkg, false, drawable)
+                return com.malayalam.launcher.model.ResolvedShortcut(slot, app?.malayalamLabel ?: title, iconKey, customPkg, false)
             }
             if (!autoPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(autoPkg) != null) {
-                val app = installedApps.firstOrNull { it.packageName == autoPkg }
-                return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false, app?.icon)
+                return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false)
             }
-            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true, null)
+            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true)
         }
         return when (mode) {
             com.malayalam.launcher.model.ShortcutMode.MINIMAL -> {

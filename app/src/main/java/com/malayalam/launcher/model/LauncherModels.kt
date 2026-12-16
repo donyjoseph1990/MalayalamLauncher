@@ -39,8 +39,7 @@ data class ResolvedShortcut(
     val title: String,
     val iconKey: String,
     val packageName: String?,
-    val isAddSlot: Boolean,
-    val appIcon: Drawable? = null
+    val isAddSlot: Boolean
 )
 
 data class WorldClockCity(
