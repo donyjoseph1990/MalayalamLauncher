@@ -71,94 +71,11 @@ class AppRepository(private val context: Context) {
     )
 
     private val knownMalayalamAppNames: List<KnownAppName> = listOf(
-        KnownAppName("whatsapp business", "വാട്ട്‌സ്ആപ്പ് ബിസിനസ്"),
+        KnownAppName("whatsapp business", "WA ബിസിനസ്"),
+        KnownAppName("wa business", "WA ബിസിനസ്"),
         KnownAppName("whatsapp", "വാട്ട്‌സ്ആപ്പ്"),
-        KnownAppName("phone", "ഫോൺ"),
-        KnownAppName("contacts", "കോൺടാക്റ്റുകൾ"),
-        KnownAppName("messages", "മെസേജുകൾ"),
-        KnownAppName("gmail", "ജിമെയിൽ"),
-        KnownAppName("google chrome", "ക്രോം"),
-        KnownAppName("chrome", "ക്രോം"),
-        KnownAppName("youtube music", "യൂട്യൂബ് മ്യൂസിക്"),
-        KnownAppName("youtube", "യൂട്യൂബ്"),
-        KnownAppName("camera", "ക്യാമറ"),
-        KnownAppName("gallery", "ഗാലറി"),
-        KnownAppName("google photos", "ഗൂഗിൾ ഫോട്ടോസ്"),
-        KnownAppName("photos", "ഫോട്ടോസ്"),
-        KnownAppName("google maps", "ഗൂഗിൾ മാപ്സ്"),
-        KnownAppName("maps", "മാപ്സ്"),
-        KnownAppName("settings", "സെറ്റിംഗ്സ്"),
-        KnownAppName("calculator", "കാൽക്കുലേറ്റർ"),
-        KnownAppName("calendar", "കലണ്ടർ"),
-        KnownAppName("clock", "ക്ലോക്ക്"),
-        KnownAppName("my files", "മൈ ഫയൽസ്"),
-        KnownAppName("files", "ഫയലുകൾ"),
-        KnownAppName("google play store", "പ്ലേ സ്റ്റോർ"),
-        KnownAppName("play store", "പ്ലേ സ്റ്റോർ"),
-        KnownAppName("google", "ഗൂഗിൾ"),
-        KnownAppName("instagram", "ഇൻസ്റ്റാഗ്രാം"),
-        KnownAppName("facebook", "ഫേസ്ബുക്ക്"),
-        KnownAppName("messenger", "മെസഞ്ചർ"),
-        KnownAppName("telegram", "ടെലിഗ്രാം"),
-        KnownAppName("spotify", "സ്പോട്ടിഫൈ"),
-        KnownAppName("weather", "കാലാവസ്ഥ"),
-        KnownAppName("google drive", "ഗൂഗിൾ ഡ്രൈവ്"),
-        KnownAppName("drive", "ഡ്രൈവ്"),
-        KnownAppName("google meet", "ഗൂഗിൾ മീറ്റ്"),
-        KnownAppName("meet", "മീറ്റ്"),
-        KnownAppName("radio", "റേഡിയോ"),
-        KnownAppName("music", "മ്യൂസിക്"),
-        KnownAppName("samsung internet", "സാംസങ് ഇന്റർനെറ്റ്"),
-        KnownAppName("internet", "ഇന്റർനെറ്റ്"),
-        KnownAppName("galaxy store", "ഗാലക്സി സ്റ്റോർ"),
-        KnownAppName("samsung health", "സാംസങ് ഹെൽത്ത്"),
-        KnownAppName("samsung notes", "സാംസങ് നോട്സ്"),
-        KnownAppName("smartthings", "സ്മാർട്ട് തിംഗ്സ്"),
-        KnownAppName("voice recorder", "വോയ്‌സ് റെക്കോർഡർ"),
-        KnownAppName("recorder", "റെക്കോർഡർ"),
-        KnownAppName("amazon", "ആമസോൺ"),
-        KnownAppName("flipkart", "ഫ്ലിപ്കാർട്ട്"),
-        KnownAppName("netflix", "നെറ്റ്ഫ്ലിക്സ്"),
-        KnownAppName("prime video", "പ്രൈം വീഡിയോ"),
-        KnownAppName("hotstar", "ഹോട്ട്സ്റ്റാർ"),
-        KnownAppName("jiohotstar", "ജിയോ ഹോട്ട്സ്റ്റാർ"),
-        KnownAppName("google pay", "ഗൂഗിൾ പേ"),
-        KnownAppName("gpay", "ഗൂഗിൾ പേ"),
-        KnownAppName("phonepe", "ഫോൺപേ"),
-        KnownAppName("paytm", "പേടിഎം"),
-        KnownAppName("truecaller", "ട്രൂകോളർ"),
-        KnownAppName("snapchat", "സ്നാപ്ചാറ്റ്"),
-        KnownAppName("linkedin", "ലിങ്ക്ഡ്ഇൻ"),
-        KnownAppName("twitter", "ട്വിറ്റർ"),
-        KnownAppName("x", "എക്സ്"),
-        KnownAppName("zoom", "സൂം"),
-        KnownAppName("teams", "ടീംസ്"),
-        KnownAppName("outlook", "ഔട്ട്ലുക്ക്"),
-        KnownAppName("onedrive", "വൺഡ്രൈവ്"),
-        KnownAppName("word", "വേർഡ്"),
-        KnownAppName("excel", "എക്സൽ"),
-        KnownAppName("powerpoint", "പവർപോയിന്റ്"),
-        KnownAppName("termux", "ടെർമക്സ്"),
-        KnownAppName("github", "ഗിറ്റ്ഹബ്"),
-        KnownAppName("chatgpt", "ചാറ്റ്ജിപിടി"),
-        KnownAppName("gemini", "ജെമിനി"),
-        KnownAppName("aadhaar", "ആധാർ"),
-        KnownAppName("maadhaar", "എം-ആധാർ"),
-        KnownAppName("digilocker", "ഡിജിലോക്കർ"),
-        KnownAppName("absher", "അബ്ഷർ"),
-        KnownAppName("tawakkalna", "തവക്കൽന"),
-        KnownAppName("nafath", "നഫാത്ത്"),
-        KnownAppName("alrajhi bank", "അൽ രാജ്ഹി ബാങ്ക്"),
-        KnownAppName("alrajhi capital", "അൽ രാജ്ഹി ക്യാപിറ്റൽ"),
-        KnownAppName("stc", "എസ്ടിസി"),
-        KnownAppName("mobily", "മൊബൈലി"),
-        KnownAppName("zain", "സെയ്ൻ"),
-        KnownAppName("noon", "നൂൺ"),
-        KnownAppName("hungerstation", "ഹംഗർസ്റ്റേഷൻ"),
-        KnownAppName("jahez", "ജാഹെസ്"),
-        KnownAppName("lulu", "ലുലു"),
-        KnownAppName("aptoide", "ആപ്റ്റോയിഡ്"),
-        KnownAppName("arattai", "അരട്ടൈ")
+        KnownAppName("wa", "WA"),
+        KnownAppName("business", "ബിസിനസ്"),
     )
     @SuppressLint("MissingPermission")
     fun getCurrentCity(): String {
@@ -386,6 +303,35 @@ class AppRepository(private val context: Context) {
         }?.packageName
     }
 
+    private fun resolveIconKeyForApp(packageName: String, label: String): String {
+        val p = packageName.lowercase(Locale.ROOT)
+        val l = label.lowercase(Locale.ROOT)
+        return when {
+            p.contains("whatsapp") || l.contains("whatsapp") || l.startsWith("wa ") -> "whatsapp"
+            p.contains("dialer") || p.contains("telecom") || p.contains("contacts") || l.contains("phone") || l.contains("call") -> "phone"
+            p.contains("messaging") || p.contains("mms") || p.contains("telegram") || p.contains("orca") || l.contains("message") || l.contains("sms") -> "messages"
+            p.contains("chrome") || p.contains("browser") || p.contains("firefox") || p.contains("brave") || p.contains("emmx") || l.contains("browser") || l.contains("internet") -> "browser"
+            p.contains("camera") || l.contains("camera") -> "camera"
+            p.contains("gallery") || p.contains("photos") || l.contains("gallery") || l.contains("photo") -> "gallery"
+            p.contains(".gm") || p.contains("mail") || p.contains("outlook") || l.contains("mail") -> "gmail"
+            p.contains("note") || p.contains("keep") || p.contains("docs") || p.contains("word") || l.contains("note") || l.contains("memo") -> "notepad"
+            p.contains("paisa") || p.contains("phonepe") || p.contains("paytm") || p.contains("dreamplug") || p.contains("bank") || l.contains("pay") || l.contains("bank") -> "payment"
+            p.contains("youtube") || p.contains("netflix") || p.contains("hotstar") || p.contains("video") || l.contains("youtube") || l.contains("video") -> "youtube"
+            p.contains("music") || p.contains("spotify") || p.contains("radio") || l.contains("music") || l.contains("radio") -> "music"
+            p.contains("instagram") || l.contains("instagram") -> "instagram"
+            p.contains("facebook") || p.contains("linkedin") || p.contains("twitter") || l.contains("facebook") -> "facebook"
+            p.contains("maps") || l.contains("map") -> "maps"
+            p.contains("calc") || l.contains("calculator") -> "calculator"
+            p.contains("calendar") || l.contains("calendar") -> "calendar"
+            p.contains("clock") || p.contains("alarm") || l.contains("clock") -> "clock"
+            p.contains("settings") || l.contains("settings") -> "settings"
+            p.contains("files") || p.contains("myfiles") || p.contains("drive") || l.contains("file") -> "files"
+            p.contains("amazon") || p.contains("flipkart") || p.contains("noon") || p.contains("lulu") || l.contains("shop") -> "shopping"
+            p.contains("termux") || p.contains("github") || l.contains("termux") -> "terminal"
+            else -> "custom_app"
+        }
+    }
+
     fun getResolvedShortcuts(
         mode: com.malayalam.launcher.model.ShortcutMode,
         installedApps: List<AppInfo>
@@ -396,12 +342,16 @@ class AppRepository(private val context: Context) {
             val customPkg = slot.assignedPackage
             if (!customPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(customPkg) != null) {
                 val app = installedApps.firstOrNull { it.packageName == customPkg }
-                return com.malayalam.launcher.model.ResolvedShortcut(slot, app?.malayalamLabel ?: title, iconKey, customPkg, false)
+                val resolvedTitle = app?.malayalamLabel ?: title
+                val resolvedKey = resolveIconKeyForApp(customPkg, app?.label ?: title)
+                val drawable = app?.icon ?: try { pm.getApplicationIcon(customPkg) } catch (_: Exception) { null }
+                return com.malayalam.launcher.model.ResolvedShortcut(slot, resolvedTitle, resolvedKey, customPkg, false, drawable)
             }
             if (!autoPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(autoPkg) != null) {
-                return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false)
+                val app = installedApps.firstOrNull { it.packageName == autoPkg }
+                return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false, app?.icon)
             }
-            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true)
+            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true, null)
         }
         return when (mode) {
             com.malayalam.launcher.model.ShortcutMode.MINIMAL -> {
