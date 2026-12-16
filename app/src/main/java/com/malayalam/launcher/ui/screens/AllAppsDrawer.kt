@@ -33,7 +33,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -278,8 +281,8 @@ fun AllAppsDrawer(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
                                         text = if (isMalayalam) {
@@ -291,44 +294,71 @@ fun AllAppsDrawer(
                                         fontWeight = FontWeight.Bold,
                                         color = palette.accent
                                     )
-                                    recentApps.forEach { app ->
-                                        DrawerAppRow(
-                                            app = app,
-                                            isMalayalam = isMalayalam,
-                                            unread = unreadMap[app.packageName] ?: 0,
-                                            onClick = { launchApp(app) },
-                                            onLongClick = { selectedAppForOptions = app }
-                                        )
+                                    recentApps.chunked(4).forEach { rowApps ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowApps.forEach { app ->
+                                                RecentAppGridCell(
+                                                    app = app,
+                                                    isMalayalam = isMalayalam,
+                                                    unread = unreadMap[app.packageName] ?: 0,
+                                                    iconSize = 46.dp,
+                                                    fontSize = 12.sp,
+                                                    onClick = { launchApp(app) },
+                                                    onLongClick = { selectedAppForOptions = app },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            repeat(4 - rowApps.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     } else if (showTopRecentCard) {
                         item(key = "top_recent_card") {
-                            val topRecent = recentApps.take(10)
+                            val topTen = recentApps.take(10)
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
                                 color = palette.cardSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
                                         text = if (isMalayalam) "അടുത്തിടെ ഉപയോഗിച്ചവ" else "Recent Apps",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = palette.accent
+                                        color = palette.accent,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
                                     )
-                                    topRecent.forEach { app ->
-                                        DrawerAppRow(
-                                            app = app,
-                                            isMalayalam = isMalayalam,
-                                            unread = unreadMap[app.packageName] ?: 0,
-                                            onClick = { launchApp(app) },
-                                            onLongClick = { selectedAppForOptions = app }
-                                        )
+                                    topTen.chunked(5).forEach { rowApps ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            rowApps.forEach { app ->
+                                                RecentAppGridCell(
+                                                    app = app,
+                                                    isMalayalam = isMalayalam,
+                                                    unread = unreadMap[app.packageName] ?: 0,
+                                                    iconSize = 38.dp,
+                                                    fontSize = 11.sp,
+                                                    onClick = { launchApp(app) },
+                                                    onLongClick = { selectedAppForOptions = app },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            repeat(5 - rowApps.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -514,6 +544,79 @@ fun AllAppsDrawer(
                     Text("Cancel", color = palette.textSecondary)
                 }
             }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentAppGridCell(
+    app: AppInfo,
+    isMalayalam: Boolean,
+    unread: Int,
+    iconSize: Dp,
+    fontSize: TextUnit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(iconSize + 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val bmp = remember(app.packageName) {
+                try {
+                    app.icon?.toBitmap(96, 96)?.asImageBitmap()
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = app.label,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .clip(CircleShape)
+                )
+            }
+            if (unread > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .clip(CircleShape)
+                        .background(palette.badgeBg)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unread > 99) "99+" else unread.toString(),
+                        color = palette.badgeText,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = if (isMalayalam) app.malayalamLabel else app.label,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Medium,
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
