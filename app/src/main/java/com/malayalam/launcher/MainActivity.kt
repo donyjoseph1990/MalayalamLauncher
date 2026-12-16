@@ -2,6 +2,7 @@ package com.malayalam.launcher
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -214,6 +215,20 @@ class MainActivity : ComponentActivity() {
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !isDownloadingUpdate,
+                                onClick = {
+                                    val i = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(i)
+                                }
+                            ) {
+                                Text("App Settings", color = palette.textSecondary)
                             }
                         },
                         confirmButton = {
