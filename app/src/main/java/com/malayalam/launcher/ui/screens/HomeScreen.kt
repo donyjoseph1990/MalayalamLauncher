@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -890,7 +891,7 @@ private fun ShortcutItemView(
 private fun ShortcutIconWithBadge(item: ResolvedShortcut, unreadCount: Int) {
     val palette = LocalLauncherPalette.current
     val accentColor = palette.accent
-    val accentArgb = androidx.compose.ui.graphics.toArgb(accentColor)
+    val accentArgb = accentColor.toArgb()
 
     Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         when (item.iconKey) {
