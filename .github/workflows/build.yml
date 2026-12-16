@@ -67,6 +67,17 @@ jobs:
             --notes "Doney's Update #${{ github.run_number }}" \
             --latest
 
+      - name: Generate 512x512 Play Store Icon
+        run: |
+          javac generate_play_icon.java
+          java generate_play_icon
+
+      - name: Upload Play Store 512x512 Icon
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlayStore-Icon-512x512
+          path: play_store_512.png
+
       - name: Upload Test APK
         uses: actions/upload-artifact@v4
         with:
