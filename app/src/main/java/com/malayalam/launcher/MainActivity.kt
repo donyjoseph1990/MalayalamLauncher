@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +58,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         repository = AppRepository(applicationContext)
+        if (!isTaskRoot && intent?.hasCategory(Intent.CATEGORY_HOME) != true) {
+            finish()
+            return
+        }
 
         if (savedInstanceState == null && intent?.hasCategory(Intent.CATEGORY_HOME) != true) {
             showLauncherMenuState.value = true
@@ -111,6 +116,16 @@ class MainActivity : ComponentActivity() {
             }
 
             MalayalamLauncherTheme(themeOption = currentTheme) {
+                LaunchedEffect(tick) {
+                    currentTheme = repository.getSelectedTheme()
+                }
+                if (!isDrawerOpen) {
+                    BackHandler(enabled = true) {
+                        if (showLauncherMenu) {
+                            showLauncherMenu = false
+                        }
+                    }
+                }
                 if (isDrawerOpen) {
                     AllAppsDrawer(
                         repository = repository,

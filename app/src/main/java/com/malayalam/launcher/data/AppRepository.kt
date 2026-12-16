@@ -292,15 +292,15 @@ class AppRepository(private val context: Context) {
     }
 
     fun saveShortcutMode(mode: com.malayalam.launcher.model.ShortcutMode) {
-        prefs.edit().putString("shortcut_mode_id", mode.id).apply()
+        prefs.edit().putString("shortcut_mode_id", mode.id).commit()
     }
 
     fun saveShortcutPackage(mode: com.malayalam.launcher.model.ShortcutMode, slotId: String, packageName: String) {
-        prefs.edit().putString("shortcut_${mode.id}_$slotId", packageName).apply()
+        prefs.edit().putString("shortcut_${mode.id}_$slotId", packageName).commit()
     }
 
     fun clearShortcutPackage(mode: com.malayalam.launcher.model.ShortcutMode, slotId: String) {
-        prefs.edit().remove("shortcut_${mode.id}_$slotId").apply()
+        prefs.edit().remove("shortcut_${mode.id}_$slotId").commit()
     }
 
     private fun firstInstalled(packages: List<String>): String? {
@@ -393,6 +393,7 @@ class AppRepository(private val context: Context) {
         val p = packageName.lowercase(Locale.ROOT)
         val l = label.lowercase(Locale.ROOT)
         return when {
+            p == "com.whatsapp.w4b" || l.contains("whatsapp business") || l.contains("wa business") -> "whatsapp_business"
             p.contains("whatsapp") || l.contains("whatsapp") || l.startsWith("wa ") -> "whatsapp"
             p.contains("dialer") || p.contains("telecom") || p.contains("contacts") || p.contains("truecaller") || l.contains("phone") || l.contains("call") -> "phone"
             p.contains("messaging") || p.contains("mms") || p.contains("telegram") || p.contains("orca") || p.contains("signal") || l.contains("message") || l.contains("sms") -> "messages"
@@ -429,8 +430,12 @@ class AppRepository(private val context: Context) {
             val customPkg = slot.assignedPackage
             if (!customPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(customPkg) != null) {
                 val app = installedApps.firstOrNull { it.packageName == customPkg }
-                val resolvedTitle = app?.malayalamLabel ?: title
-                val resolvedKey = resolveIconKeyForApp(customPkg, app?.label ?: title)
+                val rawLabel = app?.label ?: try {
+                    pm.getApplicationLabel(pm.getApplicationInfo(customPkg, 0)).toString()
+                } catch (_: Exception) { title }
+                val customMl = prefs.getString("custom_ml_$customPkg", null)
+                val resolvedTitle = app?.malayalamLabel ?: if (!customMl.isNullOrBlank()) customMl else toMalayalamLabel(rawLabel)
+                val resolvedKey = resolveIconKeyForApp(customPkg, rawLabel)
                 val drawable = app?.icon ?: try { pm.getApplicationIcon(customPkg) } catch (_: Exception) { null }
                 return com.malayalam.launcher.model.ResolvedShortcut(slot, resolvedTitle, resolvedKey, customPkg, false, drawable)
             }
@@ -477,7 +482,7 @@ class AppRepository(private val context: Context) {
     }
 
     fun saveSelectedTheme(theme: LauncherThemeOption) {
-        prefs.edit().putString("selected_theme_id", theme.id).apply()
+        prefs.edit().putString("selected_theme_id", theme.id).commit()
     }
 
     fun isDrawerMalayalam(): Boolean {

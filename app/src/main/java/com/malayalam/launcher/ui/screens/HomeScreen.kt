@@ -908,7 +908,7 @@ private fun ShortcutIconWithBadge(item: ResolvedShortcut, unreadCount: Int) {
             "settings" -> Icon(Icons.Outlined.Settings, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "notepad" -> Icon(Icons.Outlined.Edit, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "add" -> Icon(Icons.Outlined.AddCircleOutline, null, tint = accentColor, modifier = Modifier.size(23.dp))
-            "clock", "calculator", "bank", "gallery", "files", "music", "whatsapp", "instagram", "facebook" -> {
+            "clock", "calculator", "bank", "gallery", "files", "music", "whatsapp", "whatsapp_business", "instagram", "facebook" -> {
                 CategoryVectorCanvas(key = item.iconKey, color = accentColor)
             }
             else -> {
@@ -995,9 +995,47 @@ private fun CategoryVectorCanvas(key: String, color: androidx.compose.ui.graphic
                 drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.49f, h * 0.22f), androidx.compose.ui.geometry.Offset(w * 0.74f, h * 0.3f), stroke.width, stroke.cap)
             }
             "whatsapp" -> {
-                drawCircle(color, radius = w * 0.41f, style = stroke)
-                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, h * 0.78f), androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.88f), stroke.width, stroke.cap)
-                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.36f, h * 0.38f), androidx.compose.ui.geometry.Offset(w * 0.64f, h * 0.64f), stroke.width, stroke.cap)
+                val bubble = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.22f, h * 0.74f)
+                    lineTo(w * 0.14f, h * 0.86f)
+                    lineTo(w * 0.28f, h * 0.81f)
+                    arcTo(androidx.compose.ui.geometry.Rect(w * 0.12f, h * 0.12f, w * 0.88f, h * 0.88f), 125f, 325f, false)
+                    close()
+                }
+                drawPath(bubble, color = color, style = stroke)
+                val handset = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.37f, h * 0.34f)
+                    cubicTo(w * 0.33f, h * 0.44f, w * 0.42f, h * 0.62f, w * 0.64f, h * 0.65f)
+                    lineTo(w * 0.67f, h * 0.59f)
+                    lineTo(w * 0.59f, h * 0.55f)
+                    lineTo(w * 0.55f, h * 0.58f)
+                    cubicTo(w * 0.48f, h * 0.55f, w * 0.43f, h * 0.49f, w * 0.41f, h * 0.43f)
+                    lineTo(w * 0.45f, h * 0.39f)
+                    lineTo(w * 0.41f, h * 0.32f)
+                    close()
+                }
+                drawPath(handset, color = color)
+            }
+            "whatsapp_business" -> {
+                val bubble = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.22f, h * 0.74f)
+                    lineTo(w * 0.14f, h * 0.86f)
+                    lineTo(w * 0.28f, h * 0.81f)
+                    arcTo(androidx.compose.ui.geometry.Rect(w * 0.12f, h * 0.12f, w * 0.88f, h * 0.88f), 125f, 325f, false)
+                    close()
+                }
+                drawPath(bubble, color = color, style = stroke)
+                val bPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.41f, h * 0.33f)
+                    lineTo(w * 0.41f, h * 0.67f)
+                    lineTo(w * 0.55f, h * 0.67f)
+                    cubicTo(w * 0.64f, h * 0.67f, w * 0.64f, h * 0.50f, w * 0.54f, h * 0.50f)
+                    lineTo(w * 0.41f, h * 0.50f)
+                    moveTo(w * 0.54f, h * 0.50f)
+                    cubicTo(w * 0.63f, h * 0.50f, w * 0.63f, h * 0.33f, w * 0.54f, h * 0.33f)
+                    lineTo(w * 0.41f, h * 0.33f)
+                }
+                drawPath(bPath, color = color, style = stroke)
             }
             "instagram" -> {
                 drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.16f), androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.68f), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()), stroke)
@@ -1012,6 +1050,7 @@ private fun CategoryVectorCanvas(key: String, color: androidx.compose.ui.graphic
         }
     }
 }
+
 private fun renderAdaptiveLayerCropped(layer: android.graphics.drawable.Drawable, size: Int): android.graphics.Bitmap {
     val full = (size * 1.42f).toInt()
     val raw = android.graphics.Bitmap.createBitmap(full, full, android.graphics.Bitmap.Config.ARGB_8888)
@@ -1029,18 +1068,12 @@ private fun tintDrawableToThemeColor(drawable: android.graphics.drawable.Drawabl
     val accentB = accentArgb and 0xFF
 
     var sourceBmp: android.graphics.Bitmap? = null
-    var fromAdaptiveForeground = false
-
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && drawable is android.graphics.drawable.AdaptiveIconDrawable) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            drawable.monochrome?.let { mono ->
-                sourceBmp = renderAdaptiveLayerCropped(mono, size)
-                fromAdaptiveForeground = true
-            }
+            drawable.monochrome?.let { sourceBmp = renderAdaptiveLayerCropped(it, size) }
         }
         if (sourceBmp == null && drawable.foreground != null) {
             sourceBmp = renderAdaptiveLayerCropped(drawable.foreground, size)
-            fromAdaptiveForeground = true
         }
     }
 
@@ -1048,63 +1081,38 @@ private fun tintDrawableToThemeColor(drawable: android.graphics.drawable.Drawabl
     val pixels = IntArray(size * size)
     bmp.getPixels(pixels, 0, size, 0, 0, size, size)
 
-    if (!fromAdaptiveForeground) {
-        var borderOpaque = 0
-        var borderTotal = 0
-        var borderLumSum = 0f
-        for (i in 0 until size) {
-            for (edge in listOf(1, size - 2)) {
-                for (px in listOf(pixels[edge * size + i], pixels[i * size + edge])) {
-                    borderTotal++
-                    val a = (px ushr 24) and 0xFF
-                    if (a > 200) {
-                        borderOpaque++
-                        borderLumSum += (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
-                    }
-                }
+    val ringCoords = listOf(12, 16, 55, 59)
+    var ringLumSum = 0f
+    var ringOpaque = 0
+    for (y in ringCoords) {
+        for (x in ringCoords) {
+            val px = pixels[y * size + x]
+            val a = (px ushr 24) and 0xFF
+            if (a > 200) {
+                ringOpaque++
+                ringLumSum += (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
             }
-        }
-        if (borderTotal > 0 && borderOpaque.toFloat() / borderTotal > 0.6f) {
-            val bgLum = borderLumSum / borderOpaque
-            for (i in pixels.indices) {
-                val px = pixels[i]
-                val a = (px ushr 24) and 0xFF
-                if (a < 24) { pixels[i] = 0; continue }
-                val lum = (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
-                val outA = ((kotlin.math.abs(lum - bgLum) * 2.4f).coerceIn(0f, 1f) * a).toInt()
-                pixels[i] = if (outA > 18) (outA shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
-            }
-            bmp.setPixels(pixels, 0, size, 0, 0, size, size)
-            return bmp
         }
     }
 
-    var minLum = 1f
-    var maxLum = 0f
-    var opaqueCount = 0
-    for (px in pixels) {
-        val a = (px ushr 24) and 0xFF
-        if (a > 40) {
-            val lum = (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
-            if (lum < minLum) minLum = lum
-            if (lum > maxLum) maxLum = lum
-            opaqueCount++
-        }
-    }
+    val hasInnerFill = ringOpaque >= 12
+    val fillLum = if (ringOpaque > 0) ringLumSum / ringOpaque else 0.5f
 
-    val multiTone = opaqueCount > 10 && (maxLum - minLum) > 0.28f
     for (i in pixels.indices) {
         val px = pixels[i]
         val a = (px ushr 24) and 0xFF
-        if (a < 24) { pixels[i] = 0; continue }
+        if (a < 24) {
+            pixels[i] = 0
+            continue
+        }
         val lum = (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
-        val outA = if (multiTone) {
-            val norm = ((maxLum - lum) / (maxLum - minLum)).coerceIn(0f, 1f)
-            ((0.22f + 0.78f * norm) * a).toInt()
+        val outA = if (hasInnerFill) {
+            val diff = kotlin.math.abs(lum - fillLum)
+            if (diff > 0.15f) ((diff * 2.8f).coerceIn(0f, 1f) * a).toInt() else 0
         } else {
             a
         }
-        pixels[i] = if (outA > 16) (outA shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
+        pixels[i] = if (outA > 20) (outA shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
     }
     bmp.setPixels(pixels, 0, size, 0, 0, size, size)
     return bmp
