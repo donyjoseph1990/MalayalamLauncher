@@ -503,7 +503,7 @@ fun HomeScreen(
                                 }
                                 if (launch != null) {
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    resolvedPkg?.let { repository.recordRecentApp(it) }; context.startActivity(launch)
+                                    resolvedPkg?.let { repository.recordRecentApp(it) }; resolvedPkg?.let { repository.recordRecentApp(it) }; context.startActivity(launch)
                                 } else {
                                     editingShortcut = slot
                                 }
@@ -542,7 +542,7 @@ fun HomeScreen(
                                 }
                                 if (launch != null) {
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    resolvedPkg?.let { repository.recordRecentApp(it) }; context.startActivity(launch)
+                                    resolvedPkg?.let { repository.recordRecentApp(it) }; resolvedPkg?.let { repository.recordRecentApp(it) }; context.startActivity(launch)
                                 } else {
                                     editingShortcut = slot
                                 }
