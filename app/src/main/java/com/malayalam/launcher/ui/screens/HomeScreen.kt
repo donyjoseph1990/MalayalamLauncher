@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -981,89 +981,75 @@ private fun ShortcutItemView(
         "messages" -> Icons.Rounded.Chat
         "browser" -> Icons.Outlined.Language
         "camera" -> Icons.Outlined.PhotoCamera
+        "gallery" -> Icons.Outlined.Image
         "notepad" -> Icons.Outlined.Description
         "whatsapp" -> Icons.Outlined.ChatBubbleOutline
         "gmail" -> Icons.Outlined.Email
         "payment" -> Icons.Outlined.AccountBalanceWallet
         "facebook" -> Icons.Outlined.Public
         "youtube" -> Icons.Outlined.PlayCircleOutline
+        "music" -> Icons.Outlined.MusicNote
         "instagram" -> Icons.Outlined.CameraAlt
+        "maps" -> Icons.Outlined.LocationOn
+        "calculator" -> Icons.Outlined.Calculate
+        "calendar" -> Icons.Outlined.DateRange
+        "clock" -> Icons.Outlined.AccessTime
+        "settings" -> Icons.Outlined.Settings
+        "files" -> Icons.Outlined.Folder
+        "shopping" -> Icons.Outlined.ShoppingCart
+        "terminal" -> Icons.Outlined.Code
         "add" -> Icons.Outlined.AddCircleOutline
-        else -> Icons.Outlined.Language
+        else -> Icons.Outlined.Apps
     }
-
     val textColor = if (item.isAddSlot) palette.textSecondary else palette.textPrimary
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
         if (iconOnLeft) {
-            ShortcutIconWithBadge(iconVector = iconVector, unreadCount = unreadCount)
+            ShortcutIconWithBadge(item = item, iconVector = iconVector, unreadCount = unreadCount)
             Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = item.title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start
-            )
+            Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
         } else {
-            Text(
-                text = item.title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End
-            )
+            Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
             Spacer(modifier = Modifier.width(10.dp))
-            ShortcutIconWithBadge(iconVector = iconVector, unreadCount = unreadCount)
+            ShortcutIconWithBadge(item = item, iconVector = iconVector, unreadCount = unreadCount)
         }
     }
 }
 
 @Composable
-private fun ShortcutIconWithBadge(
-    iconVector: ImageVector,
-    unreadCount: Int
-) {
+private fun ShortcutIconWithBadge(item: ResolvedShortcut, iconVector: ImageVector, unreadCount: Int) {
     val palette = LocalLauncherPalette.current
-    Box(
-        modifier = Modifier.size(32.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = iconVector,
-            contentDescription = null,
-            tint = palette.accent,
-            modifier = Modifier.size(23.dp)
-        )
+    Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        val customBmp = remember(item.packageName, item.iconKey) {
+            if (item.iconKey == "custom_app" && item.appIcon != null) {
+                try {
+                    androidx.core.graphics.drawable.toBitmap(item.appIcon, 64, 64)
+                        .let { androidx.compose.ui.graphics.asImageBitmap(it) }
+                } catch (_: Exception) { null }
+            } else null
+        }
+        if (customBmp != null) {
+            val monoMatrix = remember { androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) } }
+            androidx.compose.foundation.Image(
+                bitmap = customBmp,
+                contentDescription = item.title,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(monoMatrix),
+                modifier = Modifier.size(23.dp).clip(CircleShape)
+            )
+        } else {
+            Icon(imageVector = iconVector, contentDescription = null, tint = palette.accent, modifier = Modifier.size(23.dp))
+        }
         if (unreadCount > 0) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                    .clip(CircleShape)
-                    .background(palette.badgeBg)
-                    .padding(horizontal = 4.dp),
+                modifier = Modifier.align(Alignment.TopEnd).defaultMinSize(minWidth = 16.dp, minHeight = 16.dp).clip(CircleShape).background(palette.badgeBg).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                    color = palette.badgeText,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(if (unreadCount > 99) "99+" else unreadCount.toString(), color = palette.badgeText, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

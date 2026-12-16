@@ -8,17 +8,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
+import android.provider.Telephony
+import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
-import com.malayalam.launcher.model.AppInfo
-import com.malayalam.launcher.model.CityCoord
-import com.malayalam.launcher.model.CreatorInfo
-import com.malayalam.launcher.model.KnownAppName
-import com.malayalam.launcher.model.LauncherThemeOption
-import com.malayalam.launcher.model.ShortcutSlot
-import com.malayalam.launcher.model.WeatherState
-import com.malayalam.launcher.model.WorldClockCity
+import com.malayalam.launcher.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -69,10 +66,13 @@ class AppRepository(private val context: Context) {
         CityCoord("qidong", 31.8082, 121.6574),
         CityCoord("maputo", -25.9692, 32.5732)
     )
-
     private val knownMalayalamAppNames: List<KnownAppName> = listOf(
-        KnownAppName("whatsapp business", "വാട്ട്‌സ്ആപ്പ് ബിസിനസ്"),
+        KnownAppName("whatsapp business", "WA ബിസിനസ്"),
+        KnownAppName("wa business", "WA ബിസിനസ്"),
         KnownAppName("whatsapp", "വാട്ട്‌സ്ആപ്പ്"),
+        KnownAppName("wa", "WA"),
+        KnownAppName("business", "ബിസിനസ്"),
+        KnownAppName("imo", "ഇമൊ"),
         KnownAppName("phone", "ഫോൺ"),
         KnownAppName("contacts", "കോൺടാക്റ്റുകൾ"),
         KnownAppName("messages", "മെസേജുകൾ"),
@@ -164,16 +164,11 @@ class AppRepository(private val context: Context) {
     fun getCurrentCity(): String {
         val manualCity = prefs.getString("current_city_manual", null)
         if (!manualCity.isNullOrBlank()) return manualCity
-
         try {
-            val hasLoc = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
+            val hasLoc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             if (hasLoc) {
                 val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-                val loc = lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-                    ?: lm?.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+                val loc = lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm?.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
                 if (loc != null && Geocoder.isPresent()) {
                     @Suppress("DEPRECATION")
                     val list = Geocoder(context, Locale.ENGLISH).getFromLocation(loc.latitude, loc.longitude, 1)
@@ -184,23 +179,20 @@ class AppRepository(private val context: Context) {
                     }
                 }
             }
-        } catch (_: Exception) {
-        }
-
+        } catch (_: Exception) {}
         val cached = prefs.getString("detected_city_cache", null)
         if (!cached.isNullOrBlank()) return cached
-
         val tz = TimeZone.getDefault().id
         return when {
-            tz.contains("Riyadh", ignoreCase = true) -> "Al Jubail"
-            tz.contains("Kolkata", ignoreCase = true) -> "Kerala"
-            tz.contains("Dubai", ignoreCase = true) -> "Dubai"
-            tz.contains("Qatar", ignoreCase = true) -> "Doha"
-            tz.contains("London", ignoreCase = true) -> "London"
-            tz.contains("Chicago", ignoreCase = true) -> "Houston"
-            tz.contains("Rome", ignoreCase = true) -> "Milan"
-            tz.contains("Shanghai", ignoreCase = true) -> "Qidong"
-            tz.contains("Maputo", ignoreCase = true) -> "Maputo"
+            tz.contains("Riyadh", true) -> "Al Jubail"
+            tz.contains("Kolkata", true) -> "Kerala"
+            tz.contains("Dubai", true) -> "Dubai"
+            tz.contains("Qatar", true) -> "Doha"
+            tz.contains("London", true) -> "London"
+            tz.contains("Chicago", true) -> "Houston"
+            tz.contains("Rome", true) -> "Milan"
+            tz.contains("Shanghai", true) -> "Qidong"
+            tz.contains("Maputo", true) -> "Maputo"
             else -> tz.substringAfterLast('/').replace('_', ' ').ifBlank { "Al Jubail" }
         }
     }
@@ -215,18 +207,13 @@ class AppRepository(private val context: Context) {
             val found = cityCoordinates.firstOrNull { it.cityKey == lower }
             val lat = found?.lat ?: 27.0046
             val lon = found?.lon ?: 49.6583
-            val urlStr =
-                "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true"
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            val conn = (URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            val cw = json.getJSONObject("current_weather")
+            val cw = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getJSONObject("current_weather")
             val temp = cw.getDouble("temperature").toInt()
-            val code = cw.getInt("weathercode")
-            val cond = when (code) {
+            val cond = when (cw.getInt("weathercode")) {
                 0 -> "Clear"
                 1, 2 -> "Partly Cloudy"
                 3 -> "Cloudy"
@@ -235,9 +222,9 @@ class AppRepository(private val context: Context) {
                 71, 73, 75 -> "Snow"
                 else -> "Clear"
             }
-            WeatherState(tempC = "${temp}°", condition = cond, cityName = cityName)
+            WeatherState("${temp}°", cond, cityName)
         } catch (_: Exception) {
-            WeatherState(tempC = "24°", condition = "Clear", cityName = cityName)
+            WeatherState("24°", "Clear", cityName)
         }
     }
 
@@ -253,76 +240,53 @@ class AppRepository(private val context: Context) {
         }
         return try {
             val arr = JSONArray(raw)
-            val out = mutableListOf<WorldClockCity>()
-            for (i in 0 until arr.length()) {
+            (0 until arr.length()).map { i ->
                 val obj = arr.getJSONObject(i)
-                out.add(
-                    WorldClockCity(
-                        id = obj.getString("id"),
-                        name = obj.getString("name"),
-                        zoneId = obj.getString("zoneId")
-                    )
-                )
+                WorldClockCity(obj.getString("id"), obj.getString("name"), obj.getString("zoneId"))
             }
-            out
-        } catch (_: Exception) {
-            emptyList()
-        }
+        } catch (_: Exception) { emptyList() }
     }
 
     fun saveWorldClockCities(cities: List<WorldClockCity>) {
         val arr = JSONArray()
-        cities.forEach {
-            arr.put(JSONObject().apply {
-                put("id", it.id)
-                put("name", it.name)
-                put("zoneId", it.zoneId)
-            })
-        }
+        cities.forEach { arr.put(JSONObject().apply { put("id", it.id); put("name", it.name); put("zoneId", it.zoneId) }) }
         prefs.edit().putString("world_clock_cities_json", arr.toString()).apply()
     }
-
-    fun getShortcutMode(): com.malayalam.launcher.model.ShortcutMode {
-        val id = prefs.getString("shortcut_mode_id", com.malayalam.launcher.model.ShortcutMode.MINIMAL.id)
-        return com.malayalam.launcher.model.ShortcutMode.entries.firstOrNull { it.id == id }
-            ?: com.malayalam.launcher.model.ShortcutMode.MINIMAL
+    fun getShortcutMode(): ShortcutMode {
+        val id = prefs.getString("shortcut_mode_id", ShortcutMode.MINIMAL.id)
+        return ShortcutMode.entries.firstOrNull { it.id == id } ?: ShortcutMode.MINIMAL
     }
 
-    fun saveShortcutMode(mode: com.malayalam.launcher.model.ShortcutMode) {
+    fun saveShortcutMode(mode: ShortcutMode) {
         prefs.edit().putString("shortcut_mode_id", mode.id).apply()
     }
 
-    fun saveShortcutPackage(mode: com.malayalam.launcher.model.ShortcutMode, slotId: String, packageName: String) {
+    fun saveShortcutPackage(mode: ShortcutMode, slotId: String, packageName: String) {
         prefs.edit().putString("shortcut_${mode.id}_$slotId", packageName).apply()
     }
 
-    fun clearShortcutPackage(mode: com.malayalam.launcher.model.ShortcutMode, slotId: String) {
+    fun clearShortcutPackage(mode: ShortcutMode, slotId: String) {
         prefs.edit().remove("shortcut_${mode.id}_$slotId").apply()
     }
 
     private fun firstInstalled(packages: List<String>): String? {
         val pm = context.packageManager
-        for (pkg in packages) {
-            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg
-        }
-        return null
+        return packages.firstOrNull { pm.getLaunchIntentForPackage(it) != null }
     }
 
     private fun resolveDefaultDialer(): String? {
         try {
-            val tm = context.getSystemService(Context.TELECOM_SERVICE) as? android.telecom.TelecomManager
-            val def = tm?.defaultDialerPackage
+            val def = (context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager)?.defaultDialerPackage
             if (!def.isNullOrBlank() && context.packageManager.getLaunchIntentForPackage(def) != null) return def
         } catch (_: Exception) {}
-        val dialIntent = Intent(Intent.ACTION_DIAL)
-        val res = context.packageManager.resolveActivity(dialIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        val res = context.packageManager.resolveActivity(Intent(Intent.ACTION_DIAL), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         if (!res.isNullOrBlank() && res != "android" && context.packageManager.getLaunchIntentForPackage(res) != null) return res
         return firstInstalled(listOf("com.samsung.android.dialer", "com.google.android.dialer", "com.android.dialer"))
     }
 
     private fun resolveDefaultSms(): String? {
         try {
-            val def = android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+            val def = Telephony.Sms.getDefaultSmsPackage(context)
             if (!def.isNullOrBlank() && context.packageManager.getLaunchIntentForPackage(def) != null) return def
         } catch (_: Exception) {}
         return firstInstalled(listOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms"))
@@ -330,13 +294,10 @@ class AppRepository(private val context: Context) {
 
     private fun resolveDefaultBrowser(): String? {
         val pm = context.packageManager
-        val browserIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com"))
-        val res = pm.resolveActivity(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        if (!res.isNullOrBlank() && res != "android" && res != context.packageName && pm.getLaunchIntentForPackage(res) != null) {
-            return res
-        }
-        val candidates = pm.queryIntentActivities(browserIntent, PackageManager.MATCH_ALL)
-        for (ri in candidates) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+        val res = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        if (!res.isNullOrBlank() && res != "android" && res != context.packageName && pm.getLaunchIntentForPackage(res) != null) return res
+        for (ri in pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)) {
             val pkg = ri.activityInfo?.packageName ?: continue
             if (pkg != "android" && pkg != context.packageName && pm.getLaunchIntentForPackage(pkg) != null) return pkg
         }
@@ -345,11 +306,10 @@ class AppRepository(private val context: Context) {
 
     private fun resolveDefaultCamera(): String? {
         val pm = context.packageManager
-        val camIntent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
-        val res = pm.resolveActivity(camIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        val res = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         if (!res.isNullOrBlank() && res != "android" && pm.getLaunchIntentForPackage(res) != null) return res
-        val list = pm.queryIntentActivities(camIntent, 0)
-        for (ri in list) {
+        for (ri in pm.queryIntentActivities(intent, 0)) {
             val pkg = ri.activityInfo?.packageName ?: continue
             if (pkg != "android" && pm.getLaunchIntentForPackage(pkg) != null) return pkg
         }
@@ -363,48 +323,62 @@ class AppRepository(private val context: Context) {
             "com.dreamplug.androidapp" to "ക്രെഡ്",
             "net.one97.paytm" to "പേടിഎം"
         )
-        val pm = context.packageManager
-        for ((pkg, title) in payApps) {
-            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg to title
-        }
-        return null
+        return payApps.firstOrNull { context.packageManager.getLaunchIntentForPackage(it.first) != null }
     }
 
     private fun resolveNotepadPackage(installedApps: List<AppInfo>): String? {
-        val direct = firstInstalled(listOf(
-            "com.samsung.android.app.notes",
-            "com.google.android.keep",
-            "com.miui.notes",
-            "com.oneplus.note",
-            "com.coloros.note",
-            "com.microsoft.office.onenote"
-        ))
-        if (direct != null) return direct
-        return installedApps.firstOrNull {
-            val l = it.label.lowercase(Locale.ROOT)
-            l.contains("note") || l.contains("memo")
-        }?.packageName
+        return firstInstalled(listOf("com.samsung.android.app.notes", "com.google.android.keep", "com.miui.notes", "com.oneplus.note", "com.coloros.note", "com.microsoft.office.onenote"))
+            ?: installedApps.firstOrNull { val l = it.label.lowercase(Locale.ROOT); l.contains("note") || l.contains("memo") }?.packageName
+    }
+    private fun resolveIconKeyForApp(packageName: String, label: String): String {
+        val p = packageName.lowercase(Locale.ROOT)
+        val l = label.lowercase(Locale.ROOT)
+        return when {
+            p.contains("whatsapp") || l.contains("whatsapp") || l.startsWith("wa ") -> "whatsapp"
+            p.contains("dialer") || p.contains("telecom") || p.contains("contacts") || l.contains("phone") || l.contains("call") -> "phone"
+            p.contains("imo") || p.contains("messaging") || p.contains("mms") || p.contains("telegram") || p.contains("orca") || p.contains("arattai") || l == "imo" || l.contains("message") || l.contains("sms") -> "messages"
+            p.contains("chrome") || p.contains("browser") || p.contains("firefox") || p.contains("brave") || p.contains("emmx") || l.contains("browser") || l.contains("internet") -> "browser"
+            p.contains("camera") || l.contains("camera") -> "camera"
+            p.contains("gallery") || p.contains("photos") || l.contains("gallery") || l.contains("photo") -> "gallery"
+            p.contains(".gm") || p.contains("mail") || p.contains("outlook") || l.contains("mail") -> "gmail"
+            p.contains("note") || p.contains("keep") || p.contains("docs") || p.contains("word") || l.contains("note") || l.contains("memo") -> "notepad"
+            p.contains("paisa") || p.contains("phonepe") || p.contains("paytm") || p.contains("dreamplug") || p.contains("bank") || l.contains("pay") || l.contains("bank") -> "payment"
+            p.contains("youtube") || p.contains("netflix") || p.contains("hotstar") || p.contains("video") || l.contains("youtube") || l.contains("video") -> "youtube"
+            p.contains("music") || p.contains("spotify") || p.contains("radio") || l.contains("music") || l.contains("radio") -> "music"
+            p.contains("instagram") || p.contains("snapchat") || l.contains("instagram") -> "instagram"
+            p.contains("facebook") || p.contains("linkedin") || p.contains("twitter") || l.contains("facebook") -> "facebook"
+            p.contains("maps") || l.contains("map") -> "maps"
+            p.contains("calc") || l.contains("calculator") -> "calculator"
+            p.contains("calendar") || l.contains("calendar") -> "calendar"
+            p.contains("clock") || p.contains("alarm") || l.contains("clock") -> "clock"
+            p.contains("settings") || l.contains("settings") -> "settings"
+            p.contains("files") || p.contains("myfiles") || p.contains("drive") || l.contains("file") -> "files"
+            p.contains("amazon") || p.contains("flipkart") || p.contains("noon") || p.contains("lulu") || l.contains("shop") -> "shopping"
+            p.contains("termux") || p.contains("github") || l.contains("termux") -> "terminal"
+            else -> "custom_app"
+        }
     }
 
-    fun getResolvedShortcuts(
-        mode: com.malayalam.launcher.model.ShortcutMode,
-        installedApps: List<AppInfo>
-    ): List<com.malayalam.launcher.model.ResolvedShortcut> {
+    fun getResolvedShortcuts(mode: ShortcutMode, installedApps: List<AppInfo>): List<ResolvedShortcut> {
         val pm = context.packageManager
-        fun makeSlot(id: String, title: String, iconKey: String, autoPkg: String?): com.malayalam.launcher.model.ResolvedShortcut {
+        fun makeSlot(id: String, title: String, iconKey: String, autoPkg: String?): ResolvedShortcut {
             val slot = ShortcutSlot(id, title, iconKey, prefs.getString("shortcut_${mode.id}_$id", null), emptyList())
             val customPkg = slot.assignedPackage
             if (!customPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(customPkg) != null) {
                 val app = installedApps.firstOrNull { it.packageName == customPkg }
-                return com.malayalam.launcher.model.ResolvedShortcut(slot, app?.malayalamLabel ?: title, iconKey, customPkg, false)
+                val resolvedTitle = app?.malayalamLabel ?: title
+                val resolvedKey = resolveIconKeyForApp(customPkg, app?.label ?: title)
+                val drawable = app?.icon ?: try { pm.getApplicationIcon(customPkg) } catch (_: Exception) { null }
+                return ResolvedShortcut(slot, resolvedTitle, resolvedKey, customPkg, false, drawable)
             }
             if (!autoPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(autoPkg) != null) {
-                return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false)
+                val app = installedApps.firstOrNull { it.packageName == autoPkg }
+                return ResolvedShortcut(slot, title, iconKey, autoPkg, false, app?.icon)
             }
-            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true)
+            return ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true, null)
         }
         return when (mode) {
-            com.malayalam.launcher.model.ShortcutMode.MINIMAL -> {
+            ShortcutMode.MINIMAL -> {
                 val pay = resolvePaymentApp()
                 listOf(
                     makeSlot("min_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
@@ -415,7 +389,7 @@ class AppRepository(private val context: Context) {
                     makeSlot("min_extra", "ചേർക്കുക", "add", null)
                 )
             }
-            com.malayalam.launcher.model.ShortcutMode.BUSINESS -> listOf(
+            ShortcutMode.BUSINESS -> listOf(
                 makeSlot("biz_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
                 makeSlot("biz_msg", "മെസേജുകൾ", "messages", resolveDefaultSms()),
                 makeSlot("biz_notes", "നോട്ട്പാഡ്", "notepad", resolveNotepadPackage(installedApps)),
@@ -423,7 +397,7 @@ class AppRepository(private val context: Context) {
                 makeSlot("biz_w4b", "WA ബിസിനസ്", "whatsapp", "com.whatsapp.w4b"),
                 makeSlot("biz_gmail", "ജിമെയിൽ", "gmail", "com.google.android.gm")
             )
-            com.malayalam.launcher.model.ShortcutMode.SOCIAL -> listOf(
+            ShortcutMode.SOCIAL -> listOf(
                 makeSlot("soc_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
                 makeSlot("soc_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
                 makeSlot("soc_wa", "വാട്ട്‌സ്ആപ്പ്", "whatsapp", "com.whatsapp"),
@@ -433,7 +407,6 @@ class AppRepository(private val context: Context) {
             )
         }
     }
-
     fun getSelectedTheme(): LauncherThemeOption {
         val id = prefs.getString("selected_theme_id", LauncherThemeOption.WARM_CREAM.id)
         return LauncherThemeOption.entries.firstOrNull { it.id == id } ?: LauncherThemeOption.WARM_CREAM
@@ -443,9 +416,7 @@ class AppRepository(private val context: Context) {
         prefs.edit().putString("selected_theme_id", theme.id).apply()
     }
 
-    fun isDrawerMalayalam(): Boolean {
-        return prefs.getBoolean("drawer_language_malayalam", true)
-    }
+    fun isDrawerMalayalam(): Boolean = prefs.getBoolean("drawer_language_malayalam", true)
 
     fun setDrawerMalayalam(isMalayalam: Boolean) {
         prefs.edit().putBoolean("drawer_language_malayalam", isMalayalam).apply()
@@ -465,25 +436,19 @@ class AppRepository(private val context: Context) {
 
     fun saveCustomMalayalamName(packageName: String, customName: String) {
         val clean = customName.trim()
-        if (clean.isEmpty()) {
-            prefs.edit().remove("custom_ml_$packageName").apply()
-        } else {
-            prefs.edit().putString("custom_ml_$packageName", clean).apply()
-        }
+        if (clean.isEmpty()) prefs.edit().remove("custom_ml_$packageName").apply()
+        else prefs.edit().putString("custom_ml_$packageName", clean).apply()
     }
 
-    fun getCreatorInfo(): CreatorInfo {
-        return CreatorInfo(
-            name = "Dony Joseph Joy",
-            role = "Creator & Designer · DJ's Malayalam Minimalistic Launcher",
-            bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ ഹോം സ്ക്രീൻ അനുഭവം.",
-            contact = ""
-        )
-    }
+    fun getCreatorInfo(): CreatorInfo = CreatorInfo(
+        name = "Dony Joseph Joy",
+        role = "Creator & Designer · DJ's Malayalam Minimalistic Launcher",
+        bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ ഹോം സ്ക്രീൻ അനുഭവം.",
+        contact = ""
+    )
 
     fun isDefaultHomeLauncher(): Boolean {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val res = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        val res = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
         return res?.activityInfo?.packageName == context.packageName
     }
 
@@ -496,43 +461,22 @@ class AppRepository(private val context: Context) {
         }
         return Intent(Settings.ACTION_HOME_SETTINGS)
     }
+
     suspend fun loadInstalledApps(): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-        val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
+        val resolveInfos = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val seen = HashSet<String>()
         val list = mutableListOf<AppInfo>()
-
         for (ri in resolveInfos) {
             val pkg = ri.activityInfo?.packageName ?: continue
             if (pkg == context.packageName || !seen.add(pkg)) continue
             val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
-            val icon = try {
-                ri.loadIcon(pm)
-            } catch (_: Exception) {
-                null
-            }
+            val icon = try { ri.loadIcon(pm) } catch (_: Exception) { null }
             val customMl = prefs.getString("custom_ml_$pkg", null)
             val mlLabel = if (!customMl.isNullOrBlank()) customMl else toMalayalamLabel(label)
-            val firstEn = label.firstOrNull()?.uppercaseChar()?.let {
-                if (it in 'A'..'Z') it.toString() else "#"
-            } ?: "#"
-            val firstMl = mlLabel.firstOrNull()?.let { ch ->
-                if (ch.code in 0x0D00..0x0D7F) ch.toString() else firstEn
-            } ?: firstEn
-
-            list.add(
-                AppInfo(
-                    label = label,
-                    malayalamLabel = mlLabel,
-                    packageName = pkg,
-                    icon = icon,
-                    englishGroup = firstEn,
-                    malayalamGroup = firstMl
-                )
-            )
+            val firstEn = label.firstOrNull()?.uppercaseChar()?.let { if (it in 'A'..'Z') it.toString() else "#" } ?: "#"
+            val firstMl = mlLabel.firstOrNull()?.let { ch -> if (ch.code in 0x0D00..0x0D7F) ch.toString() else firstEn } ?: firstEn
+            list.add(AppInfo(label, mlLabel, pkg, icon, firstEn, firstMl))
         }
         list.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
@@ -548,33 +492,22 @@ class AppRepository(private val context: Context) {
                 if (lower.endsWith(" " + item.en)) return item.ml
             }
         }
-        val words = lower.split(" ").filter { it.isNotBlank() }
-        return words.joinToString(" ") { transliterateWord(it) }.ifBlank { english }
+        return lower.split(" ").filter { it.isNotBlank() }.joinToString(" ") { transliterateWord(it) }.ifBlank { english }
     }
     private fun transliterateWord(word: String): String {
         for (item in knownMalayalamAppNames) {
             if (word == item.en) return item.ml
         }
         var w = word
-        if (w.endsWith("tion")) w = w.dropLast(4) + "shan"
-        if (w.endsWith("sion")) w = w.dropLast(4) + "shan"
-        if (w.length > 3 && w.endsWith("e") && !w.endsWith("ee") && !w.endsWith("le")) {
-            w = w.dropLast(1)
-        }
-
+        if (w.endsWith("tion") || w.endsWith("sion")) w = w.dropLast(4) + "shan"
+        if (w.length > 3 && w.endsWith("e") && !w.endsWith("ee") && !w.endsWith("le")) w = w.dropLast(1)
         val sb = StringBuilder()
         var i = 0
         while (i < w.length) {
             val c = w[i]
             val next = if (i + 1 < w.length) w[i + 1] else ' '
             val third = if (i + 2 < w.length) w[i + 2] else ' '
-
-            if (!c.isLetter()) {
-                sb.append(c)
-                i++
-                continue
-            }
-
+            if (!c.isLetter()) { sb.append(c); i++; continue }
             if (i == 0 && c in listOf('a', 'e', 'i', 'o', 'u')) {
                 when {
                     c == 'a' && next == 'a' -> { sb.append('ആ'); i += 2 }
@@ -591,63 +524,29 @@ class AppRepository(private val context: Context) {
                 }
                 continue
             }
-
-            val two = "$c$next"
-            val cons: String? = when (two) {
-                "sh" -> { i += 2; "ഷ" }
-                "ch" -> { i += 2; "ച" }
-                "th" -> { i += 2; "ത" }
-                "ph" -> { i += 2; "ഫ" }
-                "bh" -> { i += 2; "ഭ" }
-                "kh" -> { i += 2; "ഖ" }
-                "gh" -> { i += 2; "ഘ" }
-                "ck" -> { i += 2; "ക്ക്" }
-                "ng" -> { i += 2; "ങ്" }
-                "tt" -> { i += 2; "ട്ട്" }
-                "pp" -> { i += 2; "പ്പ്" }
-                "ll" -> { i += 2; "ല്ല്" }
-                "ss" -> { i += 2; "സ്സ്" }
-                "mm" -> { i += 2; "മ്മ്" }
-                "nn" -> { i += 2; "ന്ന്" }
-                "kk" -> { i += 2; "ക്ക്" }
-                "dd" -> { i += 2; "ഡ്ഡ്" }
-                else -> null
+            val cons: String? = when ("$c$next") {
+                "sh" -> { i += 2; "ഷ" }; "ch" -> { i += 2; "ച" }; "th" -> { i += 2; "ത" }
+                "ph" -> { i += 2; "ഫ" }; "bh" -> { i += 2; "ഭ" }; "kh" -> { i += 2; "ഖ" }
+                "gh" -> { i += 2; "ഘ" }; "ck" -> { i += 2; "ക്ക്" }; "ng" -> { i += 2; "ങ്" }
+                "tt" -> { i += 2; "ട്ട്" }; "pp" -> { i += 2; "പ്പ്" }; "ll" -> { i += 2; "ല്ല്" }
+                "ss" -> { i += 2; "സ്സ്" }; "mm" -> { i += 2; "മ്മ്" }; "nn" -> { i += 2; "ന്ന്" }
+                "kk" -> { i += 2; "ക്ക്" }; "dd" -> { i += 2; "ഡ്ഡ്" }; else -> null
             }
-
             val baseCons = cons ?: run {
                 i++
                 when (c) {
-                    'b' -> "ബ"
-                    'c' -> if (next in listOf('e', 'i', 'y')) "സ" else "ക"
-                    'd' -> "ഡ"
-                    'f' -> "ഫ"
-                    'g' -> if (next in listOf('e', 'i', 'y') && third != ' ') "ജ" else "ഗ"
-                    'h' -> "ഹ"
-                    'j' -> "ജ"
-                    'k' -> "ക"
-                    'l' -> "ല"
-                    'm' -> "മ"
-                    'n' -> "ന"
-                    'p' -> "പ"
-                    'q' -> "ക്വ"
-                    'r' -> "ര"
-                    's' -> "സ"
-                    't' -> "ട"
-                    'v', 'w' -> "വ"
-                    'x' -> "ക്സ്"
-                    'y' -> "യ"
-                    'z' -> "സ"
-                    else -> ""
+                    'b' -> "ബ"; 'c' -> if (next in listOf('e', 'i', 'y')) "സ" else "ക"; 'd' -> "ഡ"
+                    'f' -> "ഫ"; 'g' -> if (next in listOf('e', 'i', 'y') && third != ' ') "ജ" else "ഗ"
+                    'h' -> "ഹ"; 'j' -> "ജ"; 'k' -> "ക"; 'l' -> "ല"; 'm' -> "മ"; 'n' -> "ന"
+                    'p' -> "പ"; 'q' -> "ക്വ"; 'r' -> "ര"; 's' -> "സ"; 't' -> "ട"
+                    'v', 'w' -> "വ"; 'x' -> "ക്സ്"; 'y' -> "യ"; 'z' -> "സ"; else -> ""
                 }
             }
-
             if (baseCons.isEmpty()) continue
             val cleanBase = baseCons.removeSuffix("്")
             sb.append(cleanBase)
-
             if (i < w.length && w[i] in listOf('a', 'e', 'i', 'o', 'u', 'y')) {
-                val v = w[i]
-                val v2 = if (i + 1 < w.length) w[i + 1] else ' '
+                val v = w[i]; val v2 = if (i + 1 < w.length) w[i + 1] else ' '
                 when {
                     v == 'a' && v2 == 'a' -> { sb.append('ാ'); i += 2 }
                     v == 'a' && (v2 == 'i' || v2 == 'y') -> { sb.append('ൈ'); i += 2 }
@@ -669,9 +568,7 @@ class AppRepository(private val context: Context) {
                     "ല" -> { sb.deleteCharAt(sb.length - 1); sb.append('ൽ') }
                     else -> sb.append('്')
                 }
-            } else {
-                sb.append('്')
-            }
+            } else sb.append('്')
         }
         return sb.toString()
     }
