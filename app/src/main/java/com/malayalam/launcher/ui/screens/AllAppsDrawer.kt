@@ -47,6 +47,7 @@ fun AllAppsDrawer(
     repository: AppRepository,
     installedApps: List<AppInfo>,
     unreadBadges: List<AppBadgeCount>,
+    onAppsReloaded: (List<AppInfo>) -> Unit,
     onClose: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -65,7 +66,7 @@ fun AllAppsDrawer(
     val recentApps = remember(installedApps, recentPackages) {
         recentPackages.mapNotNull { pkg ->
             installedApps.firstOrNull { it.packageName == pkg }
-        }
+        }.take(10)
     }
 
     val filteredApps = remember(installedApps, searchQuery, isMalayalam) {
@@ -226,64 +227,69 @@ fun AllAppsDrawer(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = if (isMalayalam) "അടുത്തിടെ ഉപയോഗിച്ചവ" else "Recent Apps",
+                                        text = if (isMalayalam) "അടുത്തിടെ ഉപയോഗിച്ചവ (${recentApps.size})" else "Recent Apps (${recentApps.size})",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.accent
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        recentApps.forEach { app ->
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .clickable {
-                                                        val intent = context.packageManager
-                                                            .getLaunchIntentForPackage(app.packageName)
-                                                        if (intent != null) {
-                                                            repository.recordRecentApp(app.packageName)
-                                                            recentPackages = repository.getRecentAppPackages()
-                                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                            context.startActivity(intent)
-                                                            onClose()
+                                    recentApps.chunked(5).forEach { rowApps ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            rowApps.forEach { app ->
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable {
+                                                            val intent = context.packageManager
+                                                                .getLaunchIntentForPackage(app.packageName)
+                                                            if (intent != null) {
+                                                                repository.recordRecentApp(app.packageName)
+                                                                recentPackages = repository.getRecentAppPackages()
+                                                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                context.startActivity(intent)
+                                                                onClose()
+                                                            }
+                                                        }
+                                                        .padding(vertical = 4.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    val bmp = remember(app.packageName) {
+                                                        try {
+                                                            app.icon?.toBitmap(64, 64)?.asImageBitmap()
+                                                        } catch (_: Exception) {
+                                                            null
                                                         }
                                                     }
-                                                    .padding(vertical = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                val bmp = remember(app.packageName) {
-                                                    try {
-                                                        app.icon?.toBitmap(64, 64)?.asImageBitmap()
-                                                    } catch (_: Exception) {
-                                                        null
+                                                    if (bmp != null) {
+                                                        Image(
+                                                            bitmap = bmp,
+                                                            contentDescription = app.label,
+                                                            modifier = Modifier
+                                                                .size(34.dp)
+                                                                .clip(CircleShape)
+                                                        )
+                                                        Spacer(modifier = Modifier.height(4.dp))
                                                     }
-                                                }
-                                                if (bmp != null) {
-                                                    Image(
-                                                        bitmap = bmp,
-                                                        contentDescription = app.label,
-                                                        modifier = Modifier
-                                                            .size(36.dp)
-                                                            .clip(CircleShape)
+                                                    Text(
+                                                        text = if (isMalayalam) app.malayalamLabel else app.label,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = palette.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center
                                                     )
-                                                    Spacer(modifier = Modifier.height(5.dp))
                                                 }
-                                                Text(
-                                                    text = if (isMalayalam) app.malayalamLabel else app.label,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = palette.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center
-                                                )
+                                            }
+                                            repeat(5 - rowApps.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
                                     }
@@ -447,19 +453,41 @@ fun AllAppsDrawer(
     }
 
     selectedAppForOptions?.let { app ->
+        var customNameInput by remember(app.packageName) { mutableStateOf(app.malayalamLabel) }
         AlertDialog(
             onDismissRequest = { selectedAppForOptions = null },
             containerColor = palette.cardSurface,
             title = {
                 Text(
-                    text = "${app.label} (${app.malayalamLabel})",
+                    text = app.label,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = customNameInput,
+                        onValueChange = { customNameInput = it },
+                        singleLine = true,
+                        label = { Text("മലയാളം പേര് (Malayalam Name)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            repository.saveCustomMalayalamName(app.packageName, customNameInput)
+                            scope.launch {
+                                onAppsReloaded(repository.loadInstalledApps())
+                            }
+                            selectedAppForOptions = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("പേര് സേവ് ചെയ്യുക", color = palette.badgeText)
+                    }
+                    HorizontalDivider(color = palette.divider)
                     TextButton(
                         onClick = {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {

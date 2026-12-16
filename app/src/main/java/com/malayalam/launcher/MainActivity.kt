@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var repository: AppRepository
     private var defaultLauncherTick = mutableIntStateOf(0)
+    private var isDrawerOpenState = mutableStateOf(false)
+    private var showLauncherMenuState = mutableStateOf(false)
 
     private val defaultHomeLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -49,7 +51,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         repository = AppRepository(applicationContext)
 
-        val openedFromAppIcon = intent?.hasCategory(Intent.CATEGORY_HOME) != true
+        if (savedInstanceState == null && intent?.hasCategory(Intent.CATEGORY_HOME) != true) {
+            showLauncherMenuState.value = true
+        }
 
         setContent {
             val context = LocalContext.current
@@ -58,8 +62,8 @@ class MainActivity : ComponentActivity() {
 
             var currentTheme by remember { mutableStateOf(repository.getSelectedTheme()) }
             var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-            var isDrawerOpen by remember { mutableStateOf(false) }
-            var showLauncherMenu by remember { mutableStateOf(openedFromAppIcon) }
+            var isDrawerOpen by isDrawerOpenState
+            var showLauncherMenu by showLauncherMenuState
 
             var availableRelease by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
             var isDownloadingUpdate by remember { mutableStateOf(false) }
@@ -83,6 +87,7 @@ class MainActivity : ComponentActivity() {
                         repository = repository,
                         installedApps = installedApps,
                         unreadBadges = unreadBadges,
+                        onAppsReloaded = { updated -> installedApps = updated },
                         onClose = { isDrawerOpen = false }
                     )
                 } else {
@@ -121,6 +126,9 @@ class MainActivity : ComponentActivity() {
 
                 availableRelease?.let { release ->
                     val palette = LocalLauncherPalette.current
+                    val buildNum = release.tagName.substringAfterLast('.')
+                    val updateHeader = "Doney's Update #$buildNum"
+
                     AlertDialog(
                         onDismissRequest = {
                             if (!isDownloadingUpdate) {
@@ -132,14 +140,14 @@ class MainActivity : ComponentActivity() {
                         title = {
                             Column {
                                 Text(
-                                    text = "പുതിയ അപ്‌ഡേറ്റ് ലഭ്യമാണ് (${release.tagName})",
-                                    fontSize = 17.sp,
+                                    text = updateHeader,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.textPrimary
                                 )
                                 if (release.sizeMb.isNotBlank()) {
                                     Text(
-                                        text = "Size: ${release.sizeMb}",
+                                        text = "${release.tagName} · ${release.sizeMb}",
                                         fontSize = 12.sp,
                                         color = palette.accent
                                     )
@@ -149,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = release.notes,
+                                    text = "പുതിയ അപ്‌ഡേറ്റ് ഡൗൺലോഡ് ചെയ്ത് ഇൻസ്റ്റാൾ ചെയ്യാം.",
                                     fontSize = 13.sp,
                                     color = palette.textPrimary
                                 )
@@ -234,9 +242,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            isDrawerOpenState.value = false
+            showLauncherMenuState.value = false
+        }
     }
 }
-
 @Composable
 private fun LauncherMenuAndCreatorDialog(
     repository: AppRepository,
@@ -334,7 +345,7 @@ private fun LauncherMenuAndCreatorDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "App Updates (GitHub · v$installedVer)",
+                                text = "Doney's Updates (v$installedVer)",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.accent
@@ -363,7 +374,7 @@ private fun LauncherMenuAndCreatorDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = if (isCheckingUpdate) "Checking GitHub..." else "Check for Updates",
+                                    text = if (isCheckingUpdate) "Checking Updates..." else "Check for Updates",
                                     color = palette.textPrimary,
                                     fontSize = 12.sp
                                 )

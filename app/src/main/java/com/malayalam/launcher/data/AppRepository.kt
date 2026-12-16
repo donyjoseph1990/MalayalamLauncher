@@ -71,35 +71,95 @@ class AppRepository(private val context: Context) {
     )
 
     private val knownMalayalamAppNames: List<KnownAppName> = listOf(
-        KnownAppName("whatsapp", "വാട്ട്സാപ്പ്"),
+        KnownAppName("whatsapp business", "വാട്ട്‌സ്ആപ്പ് ബിസിനസ്"),
+        KnownAppName("whatsapp", "വാട്ട്‌സ്ആപ്പ്"),
         KnownAppName("phone", "ഫോൺ"),
         KnownAppName("contacts", "കോൺടാക്റ്റുകൾ"),
-        KnownAppName("messages", "മെസേജ്"),
-        KnownAppName("gmail", "ജീ മെയിൽ"),
+        KnownAppName("messages", "മെസേജുകൾ"),
+        KnownAppName("gmail", "ജിമെയിൽ"),
+        KnownAppName("google chrome", "ക്രോം"),
         KnownAppName("chrome", "ക്രോം"),
+        KnownAppName("youtube music", "യൂട്യൂബ് മ്യൂസിക്"),
         KnownAppName("youtube", "യൂട്യൂബ്"),
         KnownAppName("camera", "ക്യാമറ"),
         KnownAppName("gallery", "ഗാലറി"),
+        KnownAppName("google photos", "ഗൂഗിൾ ഫോട്ടോസ്"),
         KnownAppName("photos", "ഫോട്ടോസ്"),
+        KnownAppName("google maps", "ഗൂഗിൾ മാപ്സ്"),
         KnownAppName("maps", "മാപ്സ്"),
         KnownAppName("settings", "സെറ്റിംഗ്സ്"),
         KnownAppName("calculator", "കാൽക്കുലേറ്റർ"),
         KnownAppName("calendar", "കലണ്ടർ"),
         KnownAppName("clock", "ക്ലോക്ക്"),
+        KnownAppName("my files", "മൈ ഫയൽസ്"),
         KnownAppName("files", "ഫയലുകൾ"),
+        KnownAppName("google play store", "പ്ലേ സ്റ്റോർ"),
         KnownAppName("play store", "പ്ലേ സ്റ്റോർ"),
         KnownAppName("google", "ഗൂഗിൾ"),
         KnownAppName("instagram", "ഇൻസ്റ്റാഗ്രാം"),
         KnownAppName("facebook", "ഫേസ്ബുക്ക്"),
+        KnownAppName("messenger", "മെസഞ്ചർ"),
         KnownAppName("telegram", "ടെലിഗ്രാം"),
         KnownAppName("spotify", "സ്പോട്ടിഫൈ"),
         KnownAppName("weather", "കാലാവസ്ഥ"),
+        KnownAppName("google drive", "ഗൂഗിൾ ഡ്രൈവ്"),
         KnownAppName("drive", "ഡ്രൈവ്"),
+        KnownAppName("google meet", "ഗൂഗിൾ മീറ്റ്"),
         KnownAppName("meet", "മീറ്റ്"),
         KnownAppName("radio", "റേഡിയോ"),
-        KnownAppName("music", "മ്യൂസിക്")
+        KnownAppName("music", "മ്യൂസിക്"),
+        KnownAppName("samsung internet", "സാംസങ് ഇന്റർനെറ്റ്"),
+        KnownAppName("internet", "ഇന്റർനെറ്റ്"),
+        KnownAppName("galaxy store", "ഗാലക്സി സ്റ്റോർ"),
+        KnownAppName("samsung health", "സാംസങ് ഹെൽത്ത്"),
+        KnownAppName("samsung notes", "സാംസങ് നോട്സ്"),
+        KnownAppName("smartthings", "സ്മാർട്ട് തിംഗ്സ്"),
+        KnownAppName("voice recorder", "വോയ്‌സ് റെക്കോർഡർ"),
+        KnownAppName("recorder", "റെക്കോർഡർ"),
+        KnownAppName("amazon", "ആമസോൺ"),
+        KnownAppName("flipkart", "ഫ്ലിപ്കാർട്ട്"),
+        KnownAppName("netflix", "നെറ്റ്ഫ്ലിക്സ്"),
+        KnownAppName("prime video", "പ്രൈം വീഡിയോ"),
+        KnownAppName("hotstar", "ഹോട്ട്സ്റ്റാർ"),
+        KnownAppName("jiohotstar", "ജിയോ ഹോട്ട്സ്റ്റാർ"),
+        KnownAppName("google pay", "ഗൂഗിൾ പേ"),
+        KnownAppName("gpay", "ഗൂഗിൾ പേ"),
+        KnownAppName("phonepe", "ഫോൺപേ"),
+        KnownAppName("paytm", "പേടിഎം"),
+        KnownAppName("truecaller", "ട്രൂകോളർ"),
+        KnownAppName("snapchat", "സ്നാപ്ചാറ്റ്"),
+        KnownAppName("linkedin", "ലിങ്ക്ഡ്ഇൻ"),
+        KnownAppName("twitter", "ട്വിറ്റർ"),
+        KnownAppName("x", "എക്സ്"),
+        KnownAppName("zoom", "സൂം"),
+        KnownAppName("teams", "ടീംസ്"),
+        KnownAppName("outlook", "ഔട്ട്ലുക്ക്"),
+        KnownAppName("onedrive", "വൺഡ്രൈവ്"),
+        KnownAppName("word", "വേർഡ്"),
+        KnownAppName("excel", "എക്സൽ"),
+        KnownAppName("powerpoint", "പവർപോയിന്റ്"),
+        KnownAppName("termux", "ടെർമക്സ്"),
+        KnownAppName("github", "ഗിറ്റ്ഹബ്"),
+        KnownAppName("chatgpt", "ചാറ്റ്ജിപിടി"),
+        KnownAppName("gemini", "ജെമിനി"),
+        KnownAppName("aadhaar", "ആധാർ"),
+        KnownAppName("maadhaar", "എം-ആധാർ"),
+        KnownAppName("digilocker", "ഡിജിലോക്കർ"),
+        KnownAppName("absher", "അബ്ഷർ"),
+        KnownAppName("tawakkalna", "തവക്കൽന"),
+        KnownAppName("nafath", "നഫാത്ത്"),
+        KnownAppName("alrajhi bank", "അൽ രാജ്ഹി ബാങ്ക്"),
+        KnownAppName("alrajhi capital", "അൽ രാജ്ഹി ക്യാപിറ്റൽ"),
+        KnownAppName("stc", "എസ്ടിസി"),
+        KnownAppName("mobily", "മൊബൈലി"),
+        KnownAppName("zain", "സെയ്ൻ"),
+        KnownAppName("noon", "നൂൺ"),
+        KnownAppName("hungerstation", "ഹംഗർസ്റ്റേഷൻ"),
+        KnownAppName("jahez", "ജാഹെസ്"),
+        KnownAppName("lulu", "ലുലു"),
+        KnownAppName("aptoide", "ആപ്റ്റോയിഡ്"),
+        KnownAppName("arattai", "അരട്ടൈ")
     )
-
     @SuppressLint("MissingPermission")
     fun getCurrentCity(): String {
         val manualCity = prefs.getString("current_city_manual", null)
@@ -305,12 +365,11 @@ class AppRepository(private val context: Context) {
         prefs.edit().putBoolean("drawer_language_malayalam", isMalayalam).apply()
     }
 
-    // Backend-only Creator Details (Edit here in code)
     fun recordRecentApp(packageName: String) {
         val current = getRecentAppPackages().toMutableList()
         current.remove(packageName)
         current.add(0, packageName)
-        prefs.edit().putString("recent_apps_csv", current.take(4).joinToString(",")).apply()
+        prefs.edit().putString("recent_apps_csv", current.take(10).joinToString(",")).apply()
     }
 
     fun getRecentAppPackages(): List<String> {
@@ -318,14 +377,24 @@ class AppRepository(private val context: Context) {
         return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
+    fun saveCustomMalayalamName(packageName: String, customName: String) {
+        val clean = customName.trim()
+        if (clean.isEmpty()) {
+            prefs.edit().remove("custom_ml_$packageName").apply()
+        } else {
+            prefs.edit().putString("custom_ml_$packageName", clean).apply()
+        }
+    }
+
     fun getCreatorInfo(): CreatorInfo {
         return CreatorInfo(
-            name = "Doney Joseph joy ",
-            role = "Creator & Designer · DJ's Malayalam Minimalistic  Launcher",
-            bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ  ഹോം സ്ക്രീൻ അനുഭവം.",
+            name = "Dony Joseph Joy",
+            role = "Creator & Designer · DJ's Malayalam Minimalistic Launcher",
+            bio = "മലയാളികൾക്കായി ലളിതവും മനോഹരവുമായ ഹോം സ്ക്രീൻ അനുഭവം.",
             contact = ""
         )
     }
+
     fun isDefaultHomeLauncher(): Boolean {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val res = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
@@ -341,7 +410,6 @@ class AppRepository(private val context: Context) {
         }
         return Intent(Settings.ACTION_HOME_SETTINGS)
     }
-
     suspend fun loadInstalledApps(): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -360,7 +428,8 @@ class AppRepository(private val context: Context) {
             } catch (_: Exception) {
                 null
             }
-            val mlLabel = toMalayalamLabel(label)
+            val customMl = prefs.getString("custom_ml_$pkg", null)
+            val mlLabel = if (!customMl.isNullOrBlank()) customMl else toMalayalamLabel(label)
             val firstEn = label.firstOrNull()?.uppercaseChar()?.let {
                 if (it in 'A'..'Z') it.toString() else "#"
             } ?: "#"
@@ -383,33 +452,55 @@ class AppRepository(private val context: Context) {
     }
 
     private fun toMalayalamLabel(english: String): String {
-        val lower = english.lowercase(Locale.ROOT)
+        val lower = english.lowercase(Locale.ROOT).trim()
         for (item in knownMalayalamAppNames) {
-            if (lower == item.en || lower.startsWith("${item.en} ") || lower.endsWith(" ${item.en}")) {
+            if (lower == item.en) return item.ml
+        }
+        for (item in knownMalayalamAppNames) {
+            if (item.en.length >= 4 && (lower.startsWith("${item.en} ") \vert{}\vert{} lower.endsWith(" ${item.en}"))) {
                 return item.ml
             }
         }
+
+        val words = lower.split(" ").filter { it.isNotBlank() }
+        return words.joinToString(" ") { transliterateWord(it) }.ifBlank { english }
+    }
+
+    private fun transliterateWord(word: String): String {
+        for (item in knownMalayalamAppNames) {
+            if (word == item.en) return item.ml
+        }
+        var w = word
+        if (w.endsWith("tion")) w = w.dropLast(4) + "shan"
+        if (w.endsWith("sion")) w = w.dropLast(4) + "shan"
+        if (w.length > 3 && w.endsWith("e") && !w.endsWith("ee") && !w.endsWith("le")) {
+            w = w.dropLast(1)
+        }
+
         val sb = StringBuilder()
         var i = 0
-        val s = english.trim()
-        while (i < s.length) {
-            val c = s[i].lowercaseChar()
-            val next = if (i + 1 < s.length) s[i + 1].lowercaseChar() else ' '
-            val atWordStart = (i == 0 || !s[i - 1].isLetter())
+        while (i < w.length) {
+            val c = w[i]
+            val next = if (i + 1 < w.length) w[i + 1] else ' '
+            val third = if (i + 2 < w.length) w[i + 2] else ' '
 
             if (!c.isLetter()) {
-                sb.append(s[i])
+                sb.append(c)
                 i++
                 continue
             }
 
-            if (atWordStart && c in listOf('a', 'e', 'i', 'o', 'u')) {
+            if (i == 0 && c in listOf('a', 'e', 'i', 'o', 'u')) {
                 when {
                     c == 'a' && next == 'a' -> { sb.append('ആ'); i += 2 }
+                    c == 'a' && next == 'i' -> { sb.append('ഐ'); i += 2 }
+                    c == 'a' && next == 'u' -> { sb.append('ഓ'); i += 2 }
                     c == 'a' -> { sb.append('അ'); i++ }
                     c == 'e' && next == 'e' -> { sb.append('ഈ'); i += 2 }
                     c == 'e' -> { sb.append('എ'); i++ }
                     c == 'i' -> { sb.append('ഇ'); i++ }
+                    c == 'o' && next == 'o' -> { sb.append('ഊ'); i += 2 }
+                    c == 'o' && next == 'u' -> { sb.append('ഔ'); i += 2 }
                     c == 'o' -> { sb.append('ഒ'); i++ }
                     c == 'u' -> { sb.append('ഉ'); i++ }
                 }
@@ -425,8 +516,19 @@ class AppRepository(private val context: Context) {
                 "bh" -> { i += 2; "ഭ" }
                 "kh" -> { i += 2; "ഖ" }
                 "gh" -> { i += 2; "ഘ" }
+                "ck" -> { i += 2; "ക്ക്" }
+                "ng" -> { i += 2; "ങ്" }
+                "tt" -> { i += 2; "ട്ട്" }
+                "pp" -> { i += 2; "പ്പ്" }
+                "ll" -> { i += 2; "ല്ല്" }
+                "ss" -> { i += 2; "സ്സ്" }
+                "mm" -> { i += 2; "മ്മ്" }
+                "nn" -> { i += 2; "ന്ന്" }
+                "kk" -> { i += 2; "ക്ക്" }
+                "dd" -> { i += 2; "ഡ്ഡ്" }
                 else -> null
             }
+
             val baseCons = cons ?: run {
                 i++
                 when (c) {
@@ -434,7 +536,7 @@ class AppRepository(private val context: Context) {
                     'c' -> if (next in listOf('e', 'i', 'y')) "സ" else "ക"
                     'd' -> "ഡ"
                     'f' -> "ഫ"
-                    'g' -> "ഗ"
+                    'g' -> if (next in listOf('e', 'i', 'y') && third != ' ') "ജ" else "ഗ"
                     'h' -> "ഹ"
                     'j' -> "ജ"
                     'k' -> "ക"
@@ -447,7 +549,7 @@ class AppRepository(private val context: Context) {
                     's' -> "സ"
                     't' -> "ട"
                     'v', 'w' -> "വ"
-                    'x' -> "ക്സ"
+                    'x' -> "ക്സ്"
                     'y' -> "യ"
                     'z' -> "സ"
                     else -> ""
@@ -455,30 +557,37 @@ class AppRepository(private val context: Context) {
             }
 
             if (baseCons.isEmpty()) continue
-            sb.append(baseCons)
+            val cleanBase = baseCons.removeSuffix("്")
+            sb.append(cleanBase)
 
-            if (i < s.length && s[i].lowercaseChar() in listOf('a', 'e', 'i', 'o', 'u')) {
-                val v = s[i].lowercaseChar()
-                val v2 = if (i + 1 < s.length) s[i + 1].lowercaseChar() else ' '
+            if (i < w.length && w[i] in listOf('a', 'e', 'i', 'o', 'u', 'y')) {
+                val v = w[i]
+                val v2 = if (i + 1 < w.length) w[i + 1] else ' '
                 when {
                     v == 'a' && v2 == 'a' -> { sb.append('ാ'); i += 2 }
+                    v == 'a' && (v2 == 'i' || v2 == 'y') -> { sb.append('ൈ'); i += 2 }
+                    v == 'a' && (v2 == 'u' || v2 == 'w') -> { sb.append('ൗ'); i += 2 }
                     v == 'a' -> { i++ }
-                    v == 'e' && v2 == 'e' -> { sb.append('ീ'); i += 2 }
+                    v == 'e' && (v2 == 'e' || v2 == 'a') -> { sb.append('ീ'); i += 2 }
                     v == 'e' -> { sb.append('െ'); i++ }
                     v == 'i' -> { sb.append('ി'); i++ }
                     v == 'o' && v2 == 'o' -> { sb.append('ൂ'); i += 2 }
+                    v == 'o' && (v2 == 'u' || v2 == 'w') -> { sb.append('ൗ'); i += 2 }
                     v == 'o' -> { sb.append('ൊ'); i++ }
                     v == 'u' -> { sb.append('ു'); i++ }
+                    v == 'y' -> { sb.append('ി'); i++ }
                 }
-            } else if (i >= s.length || !s[i].isLetter()) {
-                when (baseCons) {
+            } else if (i >= w.length) {
+                when (cleanBase) {
                     "ന" -> { sb.deleteCharAt(sb.length - 1); sb.append('ൻ') }
                     "ര" -> { sb.deleteCharAt(sb.length - 1); sb.append('ർ') }
                     "ല" -> { sb.deleteCharAt(sb.length - 1); sb.append('ൽ') }
                     else -> sb.append('്')
                 }
+            } else {
+                sb.append('്')
             }
         }
-        return sb.toString().ifBlank { english }
+        return sb.toString()
     }
 }
