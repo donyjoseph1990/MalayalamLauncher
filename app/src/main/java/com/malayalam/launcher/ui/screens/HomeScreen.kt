@@ -866,53 +866,70 @@ private fun ShortcutItemView(
     onLongClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val iconVector: ImageVector = when (item.iconKey) {
-        "phone" -> Icons.Outlined.Call
-        "messages" -> Icons.Rounded.Chat
-        "browser" -> Icons.Outlined.Language
-        "camera", "gallery" -> Icons.Outlined.PhotoCamera
-        "notepad", "files" -> Icons.Outlined.Description
-        "whatsapp" -> Icons.Outlined.ChatBubbleOutline
-        "gmail" -> Icons.Outlined.Email
-        "payment", "shopping" -> Icons.Outlined.AccountBalanceWallet
-        "facebook", "maps" -> Icons.Outlined.Public
-        "youtube", "music" -> Icons.Outlined.PlayCircleOutline
-        "instagram" -> Icons.Outlined.CameraAlt
-        "add" -> Icons.Outlined.AddCircleOutline
-        else -> Icons.Outlined.Language
-    }
     val textColor = if (item.isAddSlot) palette.textSecondary else palette.textPrimary
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 4.dp, vertical = 3.dp)
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
         if (iconOnLeft) {
-            ShortcutIconWithBadge(item = item, iconVector = iconVector, unreadCount = unreadCount)
+            ShortcutIconWithBadge(item = item, unreadCount = unreadCount)
             Spacer(modifier = Modifier.width(10.dp))
             Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
         } else {
             Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
             Spacer(modifier = Modifier.width(10.dp))
-            ShortcutIconWithBadge(item = item, iconVector = iconVector, unreadCount = unreadCount)
+            ShortcutIconWithBadge(item = item, unreadCount = unreadCount)
         }
     }
 }
 
 @Composable
-private fun ShortcutIconWithBadge(item: ResolvedShortcut, iconVector: ImageVector, unreadCount: Int) {
+private fun ShortcutIconWithBadge(item: ResolvedShortcut, unreadCount: Int) {
     val palette = LocalLauncherPalette.current
+    val accentColor = palette.accent
+    val accentArgb = androidx.compose.ui.graphics.toArgb(accentColor)
+
     Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-        val customBmp = remember(item.packageName, item.iconKey) {
-            if (item.iconKey == "custom_app" && item.appIcon != null) {
-                try { item.appIcon.toBitmap(64, 64).asImageBitmap() } catch (_: Exception) { null }
-            } else null
+        when (item.iconKey) {
+            "phone" -> Icon(Icons.Outlined.Call, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "messages" -> Icon(Icons.Rounded.Chat, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "browser" -> Icon(Icons.Outlined.Language, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "camera" -> Icon(Icons.Outlined.PhotoCamera, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "gmail" -> Icon(Icons.Outlined.Email, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "payment" -> Icon(Icons.Outlined.AccountBalanceWallet, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "shopping" -> Icon(Icons.Outlined.ShoppingCart, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "calendar" -> Icon(Icons.Outlined.DateRange, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "maps" -> Icon(Icons.Outlined.LocationOn, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "youtube" -> Icon(Icons.Outlined.PlayArrow, null, tint = accentColor, modifier = Modifier.size(24.dp))
+            "settings" -> Icon(Icons.Outlined.Settings, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "notepad" -> Icon(Icons.Outlined.Edit, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "add" -> Icon(Icons.Outlined.AddCircleOutline, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "clock", "calculator", "bank", "gallery", "files", "music", "whatsapp", "instagram", "facebook" -> {
+                CategoryVectorCanvas(key = item.iconKey, color = accentColor)
+            }
+            else -> {
+                val tintedBmp = remember(item.packageName, accentArgb) {
+                    item.appIcon?.let {
+                        try {
+                            tintDrawableToThemeColor(it, accentArgb).asImageBitmap()
+                        } catch (_: Exception) { null }
+                    }
+                }
+                if (tintedBmp != null) {
+                    Image(
+                        bitmap = tintedBmp,
+                        contentDescription = item.title,
+                        modifier = Modifier.size(23.dp)
+                    )
+                } else {
+                    Icon(Icons.Outlined.Star, null, tint = accentColor, modifier = Modifier.size(23.dp))
+                }
+            }
         }
-        if (customBmp != null) {
-            val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
-            Image(bitmap = customBmp, contentDescription = item.title, colorFilter = ColorFilter.colorMatrix(monoMatrix), modifier = Modifier.size(23.dp).clip(CircleShape))
-        } else {
-            Icon(imageVector = iconVector, contentDescription = null, tint = palette.accent, modifier = Modifier.size(23.dp))
-        }
+
         if (unreadCount > 0) {
             Box(
                 modifier = Modifier.align(Alignment.TopEnd).defaultMinSize(minWidth = 16.dp, minHeight = 16.dp).clip(CircleShape).background(palette.badgeBg).padding(horizontal = 4.dp),
@@ -922,4 +939,161 @@ private fun ShortcutIconWithBadge(item: ResolvedShortcut, iconVector: ImageVecto
             }
         }
     }
+}
+@Composable
+private fun CategoryVectorCanvas(key: String, color: androidx.compose.ui.graphics.Color) {
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(23.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.8.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+        when (key) {
+            "clock" -> {
+                drawCircle(color = color, radius = w * 0.42f, style = stroke)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f), androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.26f), stroke.width, stroke.cap)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f), androidx.compose.ui.geometry.Offset(w * 0.68f, h * 0.58f), stroke.width, stroke.cap)
+            }
+            "calculator" -> {
+                drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.12f), androidx.compose.ui.geometry.Size(w * 0.64f, h * 0.76f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), stroke)
+                drawRect(color, androidx.compose.ui.geometry.Offset(w * 0.3f, h * 0.23f), androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.14f))
+                listOf(0.37f to 0.52f, 0.63f to 0.52f, 0.37f to 0.71f, 0.63f to 0.71f).forEach { (dx, dy) ->
+                    drawCircle(color, radius = 1.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * dx, h * dy))
+                }
+            }
+            "bank" -> {
+                val roof = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.14f)
+                    lineTo(w * 0.86f, h * 0.36f)
+                    lineTo(w * 0.14f, h * 0.36f)
+                    close()
+                }
+                drawPath(roof, color = color, style = stroke)
+                listOf(0.28f, 0.5f, 0.72f).forEach { px ->
+                    drawLine(color, androidx.compose.ui.geometry.Offset(w * px, h * 0.38f), androidx.compose.ui.geometry.Offset(w * px, h * 0.74f), stroke.width, stroke.cap)
+                }
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.78f), androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.78f), stroke.width, stroke.cap)
+            }
+            "gallery" -> {
+                drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.18f), androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.64f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), stroke)
+                drawCircle(color, radius = 1.8.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.36f))
+                val hill = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.22f, h * 0.72f)
+                    lineTo(w * 0.48f, h * 0.48f)
+                    lineTo(w * 0.64f, h * 0.62f)
+                    lineTo(w * 0.78f, h * 0.52f)
+                }
+                drawPath(hill, color = color, style = stroke)
+            }
+            "files" -> {
+                val folder = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.14f, h * 0.24f)
+                    lineTo(w * 0.42f, h * 0.24f)
+                    lineTo(w * 0.5f, h * 0.34f)
+                    lineTo(w * 0.86f, h * 0.34f)
+                    lineTo(w * 0.86f, h * 0.78f)
+                    lineTo(w * 0.14f, h * 0.78f)
+                    close()
+                }
+                drawPath(folder, color = color, style = stroke)
+            }
+            "music" -> {
+                drawCircle(color, radius = 3.2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * 0.38f, h * 0.72f), style = stroke)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.49f, h * 0.72f), androidx.compose.ui.geometry.Offset(w * 0.49f, h * 0.22f), stroke.width, stroke.cap)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.49f, h * 0.22f), androidx.compose.ui.geometry.Offset(w * 0.74f, h * 0.3f), stroke.width, stroke.cap)
+            }
+            "whatsapp" -> {
+                drawCircle(color, radius = w * 0.41f, style = stroke)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, h * 0.78f), androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.88f), stroke.width, stroke.cap)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.36f, h * 0.38f), androidx.compose.ui.geometry.Offset(w * 0.64f, h * 0.64f), stroke.width, stroke.cap)
+            }
+            "instagram" -> {
+                drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.16f), androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.68f), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()), stroke)
+                drawCircle(color, radius = w * 0.17f, style = stroke)
+                drawCircle(color, radius = 1.4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * 0.7f, h * 0.3f))
+            }
+            "facebook" -> {
+                drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.16f), androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.68f), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()), stroke)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.55f, h * 0.82f), androidx.compose.ui.geometry.Offset(w * 0.55f, h * 0.36f), stroke.width, stroke.cap)
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.42f, h * 0.52f), androidx.compose.ui.geometry.Offset(w * 0.66f, h * 0.52f), stroke.width, stroke.cap)
+            }
+        }
+    }
+}
+
+private fun tintDrawableToThemeColor(drawable: android.graphics.drawable.Drawable, accentArgb: Int): android.graphics.Bitmap {
+    val size = 64
+    val accentR = (accentArgb shr 16) and 0xFF
+    val accentG = (accentArgb shr 8) and 0xFF
+    val accentB = accentArgb and 0xFF
+
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && drawable is android.graphics.drawable.AdaptiveIconDrawable) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            drawable.monochrome?.let { mono ->
+                val bmp = mono.toBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val pixels = IntArray(size * size)
+                bmp.getPixels(pixels, 0, size, 0, 0, size, size)
+                for (i in pixels.indices) {
+                    val a = (pixels[i] ushr 24) and 0xFF
+                    pixels[i] = if (a > 16) (a shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
+                }
+                bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+                return bmp
+            }
+        }
+    }
+
+    val bmp = drawable.toBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    bmp.getPixels(pixels, 0, size, 0, 0, size, size)
+
+    val coords = listOf(2, 10, 53, 61)
+    var lumSum = 0f
+    var opaqueCount = 0
+    for (y in coords) {
+        for (x in coords) {
+            val px = pixels[y * size + x]
+            val a = (px ushr 24) and 0xFF
+            if (a > 200) {
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                lumSum += (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                opaqueCount++
+            }
+        }
+    }
+
+    val hasSolidBg = opaqueCount >= 12
+    val avgBgLum = if (opaqueCount > 0) lumSum / opaqueCount else 0.5f
+    val isLightBg = hasSolidBg && avgBgLum > 0.65f
+
+    for (i in pixels.indices) {
+        val px = pixels[i]
+        val a = (px ushr 24) and 0xFF
+        if (a < 24) {
+            pixels[i] = 0
+            continue
+        }
+        val r = (px shr 16) and 0xFF
+        val g = (px shr 8) and 0xFF
+        val b = px and 0xFF
+        val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+
+        val outAlpha = if (hasSolidBg) {
+            val diff = if (isLightBg) (avgBgLum - lum) else (lum - avgBgLum)
+            ((diff.coerceIn(0f, 1f) * 2.2f).coerceIn(0f, 1f) * a).toInt()
+        } else {
+            a
+        }
+        pixels[i] = if (outAlpha > 16) {
+            (outAlpha shl 24) or (accentR shl 16) or (accentG shl 8) or accentB
+        } else {
+            0
+        }
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    return bmp
 }

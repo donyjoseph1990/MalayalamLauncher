@@ -401,7 +401,9 @@ class AppRepository(private val context: Context) {
             p.contains("gallery") || p.contains("photos") || l.contains("gallery") || l.contains("photo") -> "gallery"
             p.contains(".gm") || p.contains("mail") || p.contains("outlook") || l.contains("mail") -> "gmail"
             p.contains("note") || p.contains("keep") || p.contains("docs") || p.contains("word") || l.contains("note") || l.contains("memo") -> "notepad"
-            p.contains("paisa") || p.contains("phonepe") || p.contains("paytm") || p.contains("dreamplug") || p.contains("bank") || l.contains("pay") || l.contains("bank") -> "payment"
+            p.contains("bank") || p.contains("alrajhi") || l.contains("bank") || l.contains("rajhi") -> "bank"
+            p.contains("paisa") || p.contains("phonepe") || p.contains("paytm") || p.contains("dreamplug") || l.contains("pay") || l.contains("wallet") -> "payment"
+            p.contains("amazon") || p.contains("flipkart") || p.contains("noon") || p.contains("lulu") || l.contains("amazon") || l.contains("shop") || l.contains("store") -> "shopping"
             p.contains("youtube") || p.contains("netflix") || p.contains("hotstar") || p.contains("video") || l.contains("youtube") || l.contains("video") -> "youtube"
             p.contains("music") || p.contains("spotify") || p.contains("radio") || l.contains("music") || l.contains("radio") -> "music"
             p.contains("instagram") || l.contains("instagram") -> "instagram"
@@ -412,8 +414,6 @@ class AppRepository(private val context: Context) {
             p.contains("clock") || p.contains("alarm") || l.contains("clock") -> "clock"
             p.contains("settings") || l.contains("settings") -> "settings"
             p.contains("files") || p.contains("myfiles") || p.contains("drive") || l.contains("file") -> "files"
-            p.contains("amazon") || p.contains("flipkart") || p.contains("noon") || p.contains("lulu") || l.contains("shop") -> "shopping"
-            p.contains("termux") || p.contains("github") || l.contains("termux") -> "terminal"
             else -> "custom_app"
         }
     }
