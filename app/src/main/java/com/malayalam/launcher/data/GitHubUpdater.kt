@@ -19,7 +19,8 @@ data class GitHubReleaseInfo(
     val title: String,
     val notes: String,
     val apkUrl: String,
-    val sizeMb: String
+    val sizeMb: String,
+    val sizeBytes: Long = 0L
 )
 
 sealed class UpdateCheckResult {
@@ -41,8 +42,7 @@ object GitHubUpdater {
 
     fun getInstalledVersionName(context: Context): String {
         return try {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.versionName ?: "1.0.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
         } catch (_: Exception) {
             "1.0.0"
         }
@@ -57,20 +57,14 @@ object GitHubUpdater {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "MalayalamLauncher-Android")
             }
-
             val code = conn.responseCode
-            if (code == 404) {
-                return@withContext UpdateCheckResult.UpToDate(getInstalledVersionName(context))
-            }
-            if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Error("GitHub check failed (HTTP $code)")
-            }
+            if (code == 404) return@withContext UpdateCheckResult.UpToDate(getInstalledVersionName(context))
+            if (code !in 200..299) return@withContext UpdateCheckResult.Error("GitHub check failed (HTTP $code)")
 
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
+            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val tagName = json.optString("tag_name", "").trim()
             val title = json.optString("name", tagName).ifBlank { tagName }
-            val notes = json.optString("body", "New update available from GitHub.")
+            val notes = json.optString("body", "New update available.")
             val assets = json.optJSONArray("assets")
 
             var apkUrl = ""
@@ -78,8 +72,7 @@ object GitHubUpdater {
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
-                    val assetName = asset.optString("name", "")
-                    if (assetName.endsWith(".apk", ignoreCase = true)) {
+                    if (asset.optString("name", "").endsWith(".apk", ignoreCase = true)) {
                         apkUrl = asset.optString("browser_download_url", "")
                         sizeBytes = asset.optLong("size", 0L)
                         break
@@ -88,24 +81,12 @@ object GitHubUpdater {
             }
 
             val installedVer = getInstalledVersionName(context)
-            if (tagName.isBlank() || apkUrl.isBlank()) {
-                return@withContext UpdateCheckResult.UpToDate(installedVer)
-            }
+            if (tagName.isBlank() || apkUrl.isBlank()) return@withContext UpdateCheckResult.UpToDate(installedVer)
 
             if (isRemoteNewer(tagName, installedVer)) {
-                val mb = if (sizeBytes > 0L) {
-                    String.format("%.1f MB", sizeBytes / (1024.0 * 1024.0))
-                } else {
-                    ""
-                }
+                val mb = if (sizeBytes > 0L) String.format("%.1f MB", sizeBytes / (1024.0 * 1024.0)) else ""
                 UpdateCheckResult.UpdateAvailable(
-                    GitHubReleaseInfo(
-                        tagName = tagName,
-                        title = title,
-                        notes = notes,
-                        apkUrl = apkUrl,
-                        sizeMb = mb
-                    )
+                    GitHubReleaseInfo(tagName, title, notes, apkUrl, mb, sizeBytes)
                 )
             } else {
                 UpdateCheckResult.UpToDate(installedVer)
@@ -116,15 +97,11 @@ object GitHubUpdater {
     }
 
     private fun isRemoteNewer(remoteTag: String, localVersion: String): Boolean {
-        val remoteParts = remoteTag.removePrefix("v").removePrefix("V")
-            .split(".")
+        val remoteParts = remoteTag.removePrefix("v").removePrefix("V").split(".")
             .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-        val localParts = localVersion.removePrefix("v").removePrefix("V")
-            .split(".")
+        val localParts = localVersion.removePrefix("v").removePrefix("V").split(".")
             .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-
-        val maxLen = maxOf(remoteParts.size, localParts.size)
-        for (i in 0 until maxLen) {
+        for (i in 0 until maxOf(remoteParts.size, localParts.size)) {
             val r = remoteParts.getOrElse(i) { 0 }
             val l = localParts.getOrElse(i) { 0 }
             if (r > l) return true
@@ -140,23 +117,25 @@ object GitHubUpdater {
     ): InstallOutcome = withContext(Dispatchers.IO) {
         try {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            updatesDir.listFiles()?.forEach { old ->
-                if (old.name != "MalayalamLauncher-${release.tagName}.apk") {
-                    old.delete()
-                }
-            }
             val targetFile = File(updatesDir, "MalayalamLauncher-${release.tagName}.apk")
+            val tempFile = File(updatesDir, "MalayalamLauncher-${release.tagName}.tmp")
 
-            if (!targetFile.exists() || targetFile.length() == 0L) {
+            val alreadyValid = targetFile.exists() &&
+                (release.sizeBytes <= 0L || targetFile.length() == release.sizeBytes) &&
+                context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0) != null
+
+            if (!alreadyValid) {
+                targetFile.delete()
+                tempFile.delete()
                 val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
                     connectTimeout = 15000
                     readTimeout = 30000
                     setRequestProperty("User-Agent", "MalayalamLauncher-Android")
                 }
-                val totalBytes = conn.contentLengthLong
+                val totalBytes = if (conn.contentLengthLong > 0L) conn.contentLengthLong else release.sizeBytes
                 conn.inputStream.use { input ->
-                    FileOutputStream(targetFile).use { output ->
+                    FileOutputStream(tempFile).use { output ->
                         val buffer = ByteArray(8192)
                         var downloaded = 0L
                         var read: Int
@@ -171,6 +150,15 @@ object GitHubUpdater {
                         }
                     }
                 }
+                if (totalBytes > 0L && tempFile.length() != totalBytes) {
+                    tempFile.delete()
+                    return@withContext InstallOutcome.Failed("Download incomplete. Please try again.")
+                }
+                if (context.packageManager.getPackageArchiveInfo(tempFile.absolutePath, 0) == null) {
+                    tempFile.delete()
+                    return@withContext InstallOutcome.Failed("APK file verification failed. Please retry.")
+                }
+                tempFile.renameTo(targetFile)
             }
 
             withContext(Dispatchers.Main) {
@@ -189,18 +177,12 @@ object GitHubUpdater {
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             context.startActivity(permIntent)
             return InstallOutcome.PermissionRequired
         }
 
-        val apkUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
+        val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkUri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
