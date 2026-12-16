@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -15,27 +16,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.malayalam.launcher.data.AppRepository
 import com.malayalam.launcher.data.MalayalamCalendarHelper
 import com.malayalam.launcher.model.AppBadgeCount
@@ -146,9 +136,7 @@ fun HomeScreen(
             .systemBarsPadding()
             .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -187,15 +175,12 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 1. HERO CLOCK & WEATHER CARD
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = palette.heroCardSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
-                ) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -357,7 +342,7 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            // 2. WORLD CLOCK CARD (Up to 4 Cities in 2x2 Grid, Clean Gap)
+
             Surface(
                 onClick = { showCitySelector = true },
                 shape = RoundedCornerShape(24.dp),
@@ -448,7 +433,6 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. UPCOMING HOLIDAYS CARD
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = palette.cardSurface,
@@ -504,7 +488,6 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // 4. CLEAN 2-COLUMN SHORTCUTS (Unchanged Icon/Text Sizes, Crisp 1-Line Labels)
             val leftSlots = resolvedShortcuts.take(3)
             val rightSlots = resolvedShortcuts.drop(3).take(3)
 
@@ -614,7 +597,7 @@ fun HomeScreen(
             title = {
                 Column {
                     Text(
-                        text = "${holiday.title} · ${holiday.malayalamTitle}",
+                        text = "${holiday.title} ·${holiday.malayalamTitle}",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
@@ -655,13 +638,9 @@ fun HomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             color = palette.background
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp)
-                            ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
                                 Text(
-                                    text = "${place.flag}  ${place.countryName}",
+                                    text = "${place.flag}${place.countryName}",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary
@@ -683,56 +662,33 @@ fun HomeScreen(
             }
         )
     }
-
     editingShortcut?.let { item ->
         var appSearchQuery by remember { mutableStateOf("") }
         val filteredApps = remember(installedApps, appSearchQuery) {
-            if (appSearchQuery.isBlank()) {
-                installedApps
-            } else {
+            if (appSearchQuery.isBlank()) installedApps
+            else {
                 val q = appSearchQuery.trim().lowercase(Locale.ROOT)
                 installedApps.filter {
-                    it.label.lowercase(Locale.ROOT).contains(q) ||
-                        it.malayalamLabel.contains(q)
+                    it.label.lowercase(Locale.ROOT).contains(q) || it.malayalamLabel.contains(q)
                 }
             }
         }
-
         AlertDialog(
             onDismissRequest = { editingShortcut = null },
             containerColor = palette.cardSurface,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Select App for Shortcut",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
-                    )
+                    Text("Select App for Shortcut", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     OutlinedTextField(
                         value = appSearchQuery,
                         onValueChange = { appSearchQuery = it },
                         singleLine = true,
-                        placeholder = {
-                            Text("Search app...", fontSize = 13.sp, color = palette.textSecondary)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = "Search",
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
+                        placeholder = { Text("Search app...", fontSize = 13.sp, color = palette.textSecondary) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = "Search", tint = palette.textSecondary, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (appSearchQuery.isNotEmpty()) {
                                 IconButton(onClick = { appSearchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Clear",
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
                                 }
                             }
                         },
@@ -742,11 +698,7 @@ fun HomeScreen(
                 }
             },
             text = {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp)
-                ) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(320.dp)) {
                     items(filteredApps, key = { it.packageName }) { app ->
                         Row(
                             modifier = Modifier
@@ -759,13 +711,7 @@ fun HomeScreen(
                                 .padding(vertical = 11.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${app.label} (${app.malayalamLabel})",
-                                fontSize = 14.sp,
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text("${app.label} (${app.malayalamLabel})", fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -776,9 +722,7 @@ fun HomeScreen(
                         repository.clearShortcutPackage(shortcutMode, item.slot.id)
                         shortcutRefreshTick++
                         editingShortcut = null
-                    }) {
-                        Text("Reset", color = palette.textSecondary)
-                    }
+                    }) { Text("Reset", color = palette.textSecondary) }
                 }
             },
             confirmButton = {
@@ -798,22 +742,15 @@ fun HomeScreen(
         val matchingCities = remember(citySearch) {
             if (citySearch.isBlank()) repository.allAvailableCities
             else repository.allAvailableCities.filter {
-                it.name.contains(citySearch, ignoreCase = true) ||
-                    it.zoneId.contains(citySearch, ignoreCase = true)
+                it.name.contains(citySearch, ignoreCase = true) || it.zoneId.contains(citySearch, ignoreCase = true)
             }
         }
-
         AlertDialog(
             onDismissRequest = { showCitySelector = false },
             containerColor = palette.cardSurface,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "ലോക സമയ നഗരങ്ങൾ (${activeSelected.size}/4)",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
-                    )
+                    Text("ലോക സമയ നഗരങ്ങൾ (${activeSelected.size}/4)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     OutlinedTextField(
                         value = citySearch,
                         onValueChange = { citySearch = it },
@@ -828,10 +765,7 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (activeSelected.isNotEmpty()) {
                         activeSelected.chunked(2).forEach { chipRow ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 chipRow.forEach { c ->
                                     InputChip(
                                         selected = true,
@@ -847,22 +781,11 @@ fun HomeScreen(
                             }
                         }
                     }
-
                     limitNotice?.let { msg ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.heroCardSurface
-                        ) {
-                            Text(
-                                text = msg,
-                                fontSize = 12.sp,
-                                color = palette.textPrimary,
-                                lineHeight = 17.sp,
-                                modifier = Modifier.padding(10.dp)
-                            )
+                        Surface(shape = RoundedCornerShape(12.dp), color = palette.heroCardSurface) {
+                            Text(msg, fontSize = 12.sp, color = palette.textPrimary, lineHeight = 17.sp, modifier = Modifier.padding(10.dp))
                         }
                     }
-
                     LazyColumn(modifier = Modifier.height(220.dp)) {
                         items(matchingCities) { city ->
                             val isCurrent = city.name.equals(currentCity, ignoreCase = true)
@@ -873,8 +796,7 @@ fun HomeScreen(
                                     .clickable {
                                         if (isCurrent || already) return@clickable
                                         if (activeSelected.size >= 4) {
-                                            limitNotice =
-                                                "പരമാവധി 4 നഗരങ്ങൾ മാത്രമേ ചേർക്കാൻ കഴിയൂ. പുതിയൊരെണ്ണം ചേർക്കാൻ മുകളിലുള്ളതിൽ ഒരെണ്ണം ഒഴിവാക്കുക."
+                                            limitNotice = "പരമാവധി 4 നഗരങ്ങൾ മാത്രമേ ചേർക്കാൻ കഴിയൂ. പുതിയൊരെണ്ണം ചേർക്കാൻ മുകളിലുള്ളതിൽ ഒരെണ്ണം ഒഴിവാക്കുക."
                                         } else {
                                             val updated = activeSelected + city
                                             worldCities = updated
@@ -887,11 +809,7 @@ fun HomeScreen(
                             ) {
                                 Text(city.name, color = palette.textPrimary, fontSize = 14.sp)
                                 Text(
-                                    text = when {
-                                        isCurrent -> "Current City"
-                                        already -> "Added ✓"
-                                        else -> "+ ചേർക്കുക"
-                                    },
+                                    text = when { isCurrent -> "Current City"; already -> "Added ✓"; else -> "+ ചേർക്കുക" },
                                     color = if (isCurrent) palette.textSecondary else palette.accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -908,40 +826,18 @@ fun HomeScreen(
             }
         )
     }
-
     if (showCurrentCityDialog) {
         var customCityInput by remember { mutableStateOf(currentCity) }
         AlertDialog(
             onDismissRequest = { showCurrentCityDialog = false },
             containerColor = palette.cardSurface,
-            title = {
-                Text(
-                    text = "നിലവിലെ നഗരം (Current City)",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
-            },
+            title = { Text("നിലവിലെ നഗരം (Current City)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = customCityInput,
-                        onValueChange = { customCityInput = it },
-                        singleLine = true,
-                        label = { Text("City Name") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OutlinedTextField(value = customCityInput, onValueChange = { customCityInput = it }, singleLine = true, label = { Text("City Name") }, modifier = Modifier.fillMaxWidth())
                     LazyColumn(modifier = Modifier.height(180.dp)) {
                         items(repository.allAvailableCities) { c ->
-                            Text(
-                                text = c.name,
-                                color = palette.textPrimary,
-                                fontSize = 14.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { customCityInput = c.name }
-                                    .padding(vertical = 8.dp)
-                            )
+                            Text(c.name, color = palette.textPrimary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().clickable { customCityInput = c.name }.padding(vertical = 8.dp))
                         }
                     }
                 }
@@ -953,15 +849,9 @@ fun HomeScreen(
                         currentCity = customCityInput.trim()
                     }
                     showCurrentCityDialog = false
-                }) {
-                    Text("Save", color = palette.accent, fontWeight = FontWeight.SemiBold)
-                }
+                }) { Text("Save", color = palette.accent, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = {
-                TextButton(onClick = { showCurrentCityDialog = false }) {
-                    Text("Cancel", color = palette.textSecondary)
-                }
-            }
+            dismissButton = { TextButton(onClick = { showCurrentCityDialog = false }) { Text("Cancel", color = palette.textSecondary) } }
         )
     }
 }
@@ -980,34 +870,21 @@ private fun ShortcutItemView(
         "phone" -> Icons.Outlined.Call
         "messages" -> Icons.Rounded.Chat
         "browser" -> Icons.Outlined.Language
-        "camera" -> Icons.Outlined.PhotoCamera
-        "gallery" -> Icons.Outlined.Image
-        "notepad" -> Icons.Outlined.Description
+        "camera", "gallery" -> Icons.Outlined.PhotoCamera
+        "notepad", "files" -> Icons.Outlined.Description
         "whatsapp" -> Icons.Outlined.ChatBubbleOutline
         "gmail" -> Icons.Outlined.Email
-        "payment" -> Icons.Outlined.AccountBalanceWallet
-        "facebook" -> Icons.Outlined.Public
-        "youtube" -> Icons.Outlined.PlayCircleOutline
-        "music" -> Icons.Outlined.MusicNote
+        "payment", "shopping" -> Icons.Outlined.AccountBalanceWallet
+        "facebook", "maps" -> Icons.Outlined.Public
+        "youtube", "music" -> Icons.Outlined.PlayCircleOutline
         "instagram" -> Icons.Outlined.CameraAlt
-        "maps" -> Icons.Outlined.LocationOn
-        "calculator" -> Icons.Outlined.Calculate
-        "calendar" -> Icons.Outlined.DateRange
-        "clock" -> Icons.Outlined.AccessTime
-        "settings" -> Icons.Outlined.Settings
-        "files" -> Icons.Outlined.Folder
-        "shopping" -> Icons.Outlined.ShoppingCart
-        "terminal" -> Icons.Outlined.Code
         "add" -> Icons.Outlined.AddCircleOutline
-        else -> Icons.Outlined.Apps
+        else -> Icons.Outlined.Language
     }
     val textColor = if (item.isAddSlot) palette.textSecondary else palette.textPrimary
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 4.dp, vertical = 3.dp)
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
         if (iconOnLeft) {
             ShortcutIconWithBadge(item = item, iconVector = iconVector, unreadCount = unreadCount)
@@ -1027,20 +904,12 @@ private fun ShortcutIconWithBadge(item: ResolvedShortcut, iconVector: ImageVecto
     Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         val customBmp = remember(item.packageName, item.iconKey) {
             if (item.iconKey == "custom_app" && item.appIcon != null) {
-                try {
-                    androidx.core.graphics.drawable.toBitmap(item.appIcon, 64, 64)
-                        .let { androidx.compose.ui.graphics.asImageBitmap(it) }
-                } catch (_: Exception) { null }
+                try { item.appIcon.toBitmap(64, 64).asImageBitmap() } catch (_: Exception) { null }
             } else null
         }
         if (customBmp != null) {
-            val monoMatrix = remember { androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) } }
-            androidx.compose.foundation.Image(
-                bitmap = customBmp,
-                contentDescription = item.title,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(monoMatrix),
-                modifier = Modifier.size(23.dp).clip(CircleShape)
-            )
+            val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
+            Image(bitmap = customBmp, contentDescription = item.title, colorFilter = ColorFilter.colorMatrix(monoMatrix), modifier = Modifier.size(23.dp).clip(CircleShape))
         } else {
             Icon(imageVector = iconVector, contentDescription = null, tint = palette.accent, modifier = Modifier.size(23.dp))
         }
