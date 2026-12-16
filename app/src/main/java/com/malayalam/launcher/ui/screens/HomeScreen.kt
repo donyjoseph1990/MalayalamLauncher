@@ -2,6 +2,7 @@ package com.malayalam.launcher.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.AlarmClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,14 +14,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Chat
@@ -41,7 +48,8 @@ import com.malayalam.launcher.data.AppRepository
 import com.malayalam.launcher.data.MalayalamCalendarHelper
 import com.malayalam.launcher.model.AppBadgeCount
 import com.malayalam.launcher.model.AppInfo
-import com.malayalam.launcher.model.ShortcutSlot
+import com.malayalam.launcher.model.ResolvedShortcut
+import com.malayalam.launcher.model.ShortcutMode
 import com.malayalam.launcher.model.UpcomingHoliday
 import com.malayalam.launcher.model.WeatherState
 import com.malayalam.launcher.ui.theme.LocalLauncherPalette
@@ -71,12 +79,17 @@ fun HomeScreen(
     var currentCity by remember { mutableStateOf(repository.getCurrentCity()) }
     var weather by remember { mutableStateOf(WeatherState(cityName = currentCity)) }
     var worldCities by remember { mutableStateOf(repository.getWorldClockCities()) }
-    var shortcuts by remember { mutableStateOf(repository.getShortcutSlots()) }
+    var shortcutMode by remember { mutableStateOf(repository.getShortcutMode()) }
+    var shortcutRefreshTick by remember { mutableIntStateOf(0) }
 
     var showCitySelector by remember { mutableStateOf(false) }
     var showCurrentCityDialog by remember { mutableStateOf(false) }
     var selectedHoliday by remember { mutableStateOf<UpcomingHoliday?>(null) }
-    var editingShortcut by remember { mutableStateOf<ShortcutSlot?>(null) }
+    var editingShortcut by remember { mutableStateOf<ResolvedShortcut?>(null) }
+
+    val resolvedShortcuts = remember(shortcutMode, installedApps, shortcutRefreshTick) {
+        repository.getResolvedShortcuts(shortcutMode, installedApps)
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -131,7 +144,7 @@ fun HomeScreen(
                 )
             }
             .systemBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -179,7 +192,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -193,7 +206,7 @@ fun HomeScreen(
                             Text(
                                 text = timeText,
                                 modifier = Modifier.clickable {
-                                    val alarmIntent = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).apply {
+                                    val alarmIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     }
                                     try {
@@ -217,7 +230,7 @@ fun HomeScreen(
                                         }
                                     }
                                 },
-                                fontSize = 56.sp,
+                                fontSize = 54.sp,
                                 fontWeight = FontWeight.Light,
                                 color = palette.textPrimary,
                                 letterSpacing = (-1.5).sp
@@ -231,7 +244,7 @@ fun HomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .padding(bottom = 11.dp)
+                                    .padding(bottom = 10.dp)
                                     .clickable { showCurrentCityDialog = true }
                             )
                         }
@@ -260,7 +273,7 @@ fun HomeScreen(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -323,7 +336,7 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
                         text = malGregorian,
@@ -340,7 +353,7 @@ fun HomeScreen(
                     )
                 }
             }
-
+            // 2. WORLD CLOCK CARD (4 Cities in 2x2 Grid, No Scroll, Same Card Format)
             Surface(
                 onClick = { showCitySelector = true },
                 shape = RoundedCornerShape(24.dp),
@@ -350,82 +363,94 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val displayCities = filteredWorldCities.take(2)
-                        if (displayCities.isEmpty()) {
-                            Text(
-                                text = "മറ്റ് നഗരങ്ങൾ ചേർക്കുക",
-                                fontSize = 13.sp,
-                                color = palette.textSecondary
-                            )
-                        } else {
-                            displayCities.forEach { city ->
-                                val cityZdt = remember(now, city.zoneId) {
-                                    try {
-                                        now.withZoneSameInstant(ZoneId.of(city.zoneId))
-                                    } catch (_: Exception) {
-                                        now
-                                    }
-                                }
-                                val isDay = cityZdt.hour in 6..18
-                                val cityTime = cityZdt.format(
-                                    DateTimeFormatter.ofPattern("hh:mma", Locale.ENGLISH)
-                                ).lowercase(Locale.ENGLISH)
+                    val displayCities = filteredWorldCities.take(4)
+                    if (displayCities.isEmpty()) {
+                        Text(
+                            text = "മറ്റ് നഗരങ്ങൾ ചേർക്കുക",
+                            fontSize = 13.sp,
+                            color = palette.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            displayCities.chunked(2).forEach { rowCities ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowCities.forEach { city ->
+                                        val cityZdt = remember(now, city.zoneId) {
+                                            try {
+                                                now.withZoneSameInstant(ZoneId.of(city.zoneId))
+                                            } catch (_: Exception) {
+                                                now
+                                            }
+                                        }
+                                        val isDay = cityZdt.hour in 6..18
+                                        val cityTime = cityZdt.format(
+                                            DateTimeFormatter.ofPattern("hh:mma", Locale.ENGLISH)
+                                        ).lowercase(Locale.ENGLISH)
 
-                                Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isDay) palette.accent else palette.textSecondary)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = city.name,
-                                            fontSize = 12.sp,
-                                            color = palette.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isDay) palette.accent else palette.textSecondary)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = city.name,
+                                                    fontSize = 11.sp,
+                                                    color = palette.textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Text(
+                                                text = cityTime,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textPrimary
+                                            )
+                                        }
                                     }
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = cityTime,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary
-                                    )
+                                    if (rowCities.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
 
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Text(
                         text = "+ നഗരങ്ങൾ",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.accent
                     )
                 }
             }
 
+            // 3. UPCOMING HOLIDAYS CARD
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = palette.cardSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     upcomingHolidays.forEach { entry ->
                         val holiday = entry.item
@@ -471,84 +496,120 @@ fun HomeScreen(
                 }
             }
 
-            val leftSlots = shortcuts.take(3)
-            val rightSlots = shortcuts.drop(3).take(3)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // 4. SHORTCUT MODE SELECTOR (Minimal | Business | Social) + 6 SHORTCUTS
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(22.dp),
-                    horizontalAlignment = Alignment.End
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.cardSurface
                 ) {
-                    leftSlots.forEach { slot ->
-                        val resolvedPkg = repository.resolvePackageForShortcut(slot)
-                        val unread = resolvedPkg?.let { pkg ->
-                            unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
-                        } ?: 0
-                        ShortcutItemView(
-                            slot = slot,
-                            iconOnLeft = false,
-                            unreadCount = unread,
-                            onClick = {
-                                val launch = resolvedPkg?.let {
-                                    context.packageManager.getLaunchIntentForPackage(it)
-                                }
-                                if (launch != null) {
-                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    resolvedPkg?.let { repository.recordRecentApp(it) }; resolvedPkg?.let { repository.recordRecentApp(it) }; context.startActivity(launch)
-                                } else {
-                                    editingShortcut = slot
-                                }
-                            },
-                            onLongClick = { editingShortcut = slot }
-                        )
+                    Row(
+                        modifier = Modifier.padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        ShortcutMode.entries.forEach { mode ->
+                            val active = mode == shortcutMode
+                            Surface(
+                                onClick = {
+                                    shortcutMode = mode
+                                    repository.saveShortcutMode(mode)
+                                },
+                                shape = RoundedCornerShape(15.dp),
+                                color = if (active) palette.accent else palette.cardSurface
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) palette.badgeText else palette.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(palette.divider)
-                )
+                val leftSlots = resolvedShortcuts.take(3)
+                val rightSlots = resolvedShortcuts.drop(3).take(3)
 
-                Column(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(22.dp),
-                    horizontalAlignment = Alignment.Start
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    rightSlots.forEach { slot ->
-                        val resolvedPkg = repository.resolvePackageForShortcut(slot)
-                        val unread = resolvedPkg?.let { pkg ->
-                            unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
-                        } ?: 0
-                        ShortcutItemView(
-                            slot = slot,
-                            iconOnLeft = true,
-                            unreadCount = unread,
-                            onClick = {
-                                val launch = resolvedPkg?.let {
-                                    context.packageManager.getLaunchIntentForPackage(it)
-                                }
-                                if (launch != null) {
-                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    resolvedPkg?.let { repository.recordRecentApp(it) }; resolvedPkg?.let { repository.recordRecentApp(it) }; context.startActivity(launch)
-                                } else {
-                                    editingShortcut = slot
-                                }
-                            },
-                            onLongClick = { editingShortcut = slot }
-                        )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        leftSlots.forEach { item ->
+                            val unread = item.packageName?.let { pkg ->
+                                unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
+                            } ?: 0
+                            ShortcutItemView(
+                                item = item,
+                                iconOnLeft = false,
+                                unreadCount = unread,
+                                onClick = {
+                                    val launch = item.packageName?.let {
+                                        context.packageManager.getLaunchIntentForPackage(it)
+                                    }
+                                    if (launch != null) {
+                                        item.packageName?.let { repository.recordRecentApp(it) }
+                                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(launch)
+                                    } else {
+                                        editingShortcut = item
+                                    }
+                                },
+                                onLongClick = { editingShortcut = item }
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(palette.divider)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        rightSlots.forEach { item ->
+                            val unread = item.packageName?.let { pkg ->
+                                unreadBadges.firstOrNull { it.packageName == pkg }?.count ?: 0
+                            } ?: 0
+                            ShortcutItemView(
+                                item = item,
+                                iconOnLeft = true,
+                                unreadCount = unread,
+                                onClick = {
+                                    val launch = item.packageName?.let {
+                                        context.packageManager.getLaunchIntentForPackage(it)
+                                    }
+                                    if (launch != null) {
+                                        item.packageName?.let { repository.recordRecentApp(it) }
+                                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(launch)
+                                    } else {
+                                        editingShortcut = item
+                                    }
+                                },
+                                onLongClick = { editingShortcut = item }
+                            )
+                        }
                     }
                 }
             }
@@ -557,7 +618,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenDrawer() }
-                    .padding(bottom = 4.dp),
+                    .padding(bottom = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -648,7 +709,7 @@ fun HomeScreen(
         )
     }
 
-    editingShortcut?.let { slot ->
+    editingShortcut?.let { item ->
         var appSearchQuery by remember { mutableStateOf("") }
         val filteredApps = remember(installedApps, appSearchQuery) {
             if (appSearchQuery.isBlank()) {
@@ -716,8 +777,8 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    repository.saveShortcutPackage(slot.id, app.packageName)
-                                    shortcuts = repository.getShortcutSlots()
+                                    repository.saveShortcutPackage(shortcutMode, item.slot.id, app.packageName)
+                                    shortcutRefreshTick++
                                     editingShortcut = null
                                 }
                                 .padding(vertical = 11.dp, horizontal = 4.dp),
@@ -734,6 +795,17 @@ fun HomeScreen(
                     }
                 }
             },
+            dismissButton = {
+                if (item.slot.assignedPackage != null) {
+                    TextButton(onClick = {
+                        repository.clearShortcutPackage(shortcutMode, item.slot.id)
+                        shortcutRefreshTick++
+                        editingShortcut = null
+                    }) {
+                        Text("Reset", color = palette.textSecondary)
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { editingShortcut = null }) {
                     Text("Close", color = palette.accent, fontWeight = FontWeight.SemiBold)
@@ -744,6 +816,10 @@ fun HomeScreen(
 
     if (showCitySelector) {
         var citySearch by remember { mutableStateOf("") }
+        var limitNotice by remember { mutableStateOf<String?>(null) }
+        val activeSelected = remember(worldCities, currentCity) {
+            worldCities.filterNot { it.name.equals(currentCity, ignoreCase = true) }
+        }
         val matchingCities = remember(citySearch) {
             if (citySearch.isBlank()) repository.allAvailableCities
             else repository.allAvailableCities.filter {
@@ -758,7 +834,7 @@ fun HomeScreen(
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "ലോക സമയ നഗരങ്ങൾ (World Clock)",
+                        text = "ലോക സമയ നഗരങ്ങൾ (${activeSelected.size}/4)",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
@@ -775,35 +851,60 @@ fun HomeScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (worldCities.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            worldCities.take(3).forEach { c ->
-                                InputChip(
-                                    selected = true,
-                                    onClick = {
-                                        val updated = worldCities.filterNot { it.id == c.id }
-                                        worldCities = updated
-                                        repository.saveWorldClockCities(updated)
-                                    },
-                                    label = { Text("${c.name} ×", fontSize = 12.sp) }
-                                )
+                    if (activeSelected.isNotEmpty()) {
+                        activeSelected.chunked(2).forEach { chipRow ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                chipRow.forEach { c ->
+                                    InputChip(
+                                        selected = true,
+                                        onClick = {
+                                            val updated = worldCities.filterNot { it.id == c.id }
+                                            worldCities = updated
+                                            repository.saveWorldClockCities(updated)
+                                            limitNotice = null
+                                        },
+                                        label = { Text("${c.name} ×", fontSize = 12.sp) }
+                                    )
+                                }
                             }
                         }
                     }
-                    LazyColumn(modifier = Modifier.height(240.dp)) {
+
+                    limitNotice?.let { msg ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.heroCardSurface
+                        ) {
+                            Text(
+                                text = msg,
+                                fontSize = 12.sp,
+                                color = palette.textPrimary,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    LazyColumn(modifier = Modifier.height(220.dp)) {
                         items(matchingCities) { city ->
-                            val already = worldCities.any { it.id == city.id }
+                            val isCurrent = city.name.equals(currentCity, ignoreCase = true)
+                            val already = activeSelected.any { it.id == city.id }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        if (!already) {
-                                            val updated = worldCities + city
+                                        if (isCurrent || already) return@clickable
+                                        if (activeSelected.size >= 4) {
+                                            limitNotice =
+                                                "പരമാവധി 4 നഗരങ്ങൾ മാത്രമേ ചേർക്കാൻ കഴിയൂ. പുതിയൊരെണ്ണം ചേർക്കാൻ മുകളിലുള്ളതിൽ ഒരെണ്ണം ഒഴിവാക്കുക."
+                                        } else {
+                                            val updated = activeSelected + city
                                             worldCities = updated
                                             repository.saveWorldClockCities(updated)
+                                            limitNotice = null
                                         }
                                     }
                                     .padding(vertical = 10.dp),
@@ -811,8 +912,12 @@ fun HomeScreen(
                             ) {
                                 Text(city.name, color = palette.textPrimary, fontSize = 14.sp)
                                 Text(
-                                    text = if (already) "Added ✓" else "+ ചേർക്കുക",
-                                    color = palette.accent,
+                                    text = when {
+                                        isCurrent -> "Current City"
+                                        already -> "Added ✓"
+                                        else -> "+ ചേർക്കുക"
+                                    },
+                                    color = if (isCurrent) palette.textSecondary else palette.accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -889,22 +994,30 @@ fun HomeScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShortcutItemView(
-    slot: ShortcutSlot,
+    item: ResolvedShortcut,
     iconOnLeft: Boolean,
     unreadCount: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val iconVector: ImageVector = when (slot.iconKey) {
+    val iconVector: ImageVector = when (item.iconKey) {
         "phone" -> Icons.Outlined.Call
+        "messages" -> Icons.Rounded.Chat
+        "browser" -> Icons.Outlined.Language
+        "camera" -> Icons.Outlined.PhotoCamera
+        "notepad" -> Icons.Outlined.Description
         "whatsapp" -> Icons.Outlined.ChatBubbleOutline
         "gmail" -> Icons.Outlined.Email
-        "messages" -> Icons.Rounded.Chat
-        "chrome" -> Icons.Outlined.Language
-        "radio" -> Icons.Outlined.Radio
+        "payment" -> Icons.Outlined.AccountBalanceWallet
+        "facebook" -> Icons.Outlined.Public
+        "youtube" -> Icons.Outlined.PlayCircleOutline
+        "instagram" -> Icons.Outlined.CameraAlt
+        "add" -> Icons.Outlined.AddCircleOutline
         else -> Icons.Outlined.Language
     }
+
+    val textColor = if (item.isAddSlot) palette.textSecondary else palette.textPrimary
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -920,20 +1033,20 @@ private fun ShortcutItemView(
             ShortcutIconWithBadge(iconVector = iconVector, unreadCount = unreadCount)
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = slot.defaultTitle,
+                text = item.title,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
-                color = palette.textPrimary,
+                color = textColor,
                 textAlign = TextAlign.Start
             )
         } else {
             Text(
-                text = slot.defaultTitle,
+                text = item.title,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
-                color = palette.textPrimary,
+                color = textColor,
                 textAlign = TextAlign.End
             )
             Spacer(modifier = Modifier.width(12.dp))

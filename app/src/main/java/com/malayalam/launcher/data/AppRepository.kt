@@ -282,70 +282,156 @@ class AppRepository(private val context: Context) {
         prefs.edit().putString("world_clock_cities_json", arr.toString()).apply()
     }
 
-    fun getShortcutSlots(): List<ShortcutSlot> {
-        return listOf(
-            ShortcutSlot(
-                id = "phone",
-                defaultTitle = "ഫോൺ\nവിളിക്കാം",
-                iconKey = "phone",
-                assignedPackage = prefs.getString("shortcut_phone", null),
-                fallbackPackages = listOf("com.samsung.android.dialer", "com.google.android.dialer", "com.android.dialer")
-            ),
-            ShortcutSlot(
-                id = "whatsapp",
-                defaultTitle = "വാട്ട്സാപ്പ്",
-                iconKey = "whatsapp",
-                assignedPackage = prefs.getString("shortcut_whatsapp", null),
-                fallbackPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
-            ),
-            ShortcutSlot(
-                id = "gmail",
-                defaultTitle = "ജീ മെയിൽ",
-                iconKey = "gmail",
-                assignedPackage = prefs.getString("shortcut_gmail", null),
-                fallbackPackages = listOf("com.google.android.gm")
-            ),
-            ShortcutSlot(
-                id = "messages",
-                defaultTitle = "മെസേജ്\nനോക്കൂ",
-                iconKey = "messages",
-                assignedPackage = prefs.getString("shortcut_messages", null),
-                fallbackPackages = listOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms")
-            ),
-            ShortcutSlot(
-                id = "chrome",
-                defaultTitle = "ക്രോം\nബ്രൗസർ",
-                iconKey = "chrome",
-                assignedPackage = prefs.getString("shortcut_chrome", null),
-                fallbackPackages = listOf("com.android.chrome")
-            ),
-            ShortcutSlot(
-                id = "radio",
-                defaultTitle = "റേഡിയോ\nവെൽവെറ്റ്",
-                iconKey = "radio",
-                assignedPackage = prefs.getString("shortcut_radio", null),
-                fallbackPackages = listOf("com.google.android.apps.youtube.music", "com.spotify.music")
-            )
-        )
+    fun getShortcutMode(): com.malayalam.launcher.model.ShortcutMode {
+        val id = prefs.getString("shortcut_mode_id", com.malayalam.launcher.model.ShortcutMode.MINIMAL.id)
+        return com.malayalam.launcher.model.ShortcutMode.entries.firstOrNull { it.id == id }
+            ?: com.malayalam.launcher.model.ShortcutMode.MINIMAL
     }
 
-    fun saveShortcutPackage(slotId: String, packageName: String) {
-        prefs.edit().putString("shortcut_$slotId", packageName).apply()
+    fun saveShortcutMode(mode: com.malayalam.launcher.model.ShortcutMode) {
+        prefs.edit().putString("shortcut_mode_id", mode.id).apply()
     }
 
-    fun resolvePackageForShortcut(slot: ShortcutSlot): String? {
+    fun saveShortcutPackage(mode: com.malayalam.launcher.model.ShortcutMode, slotId: String, packageName: String) {
+        prefs.edit().putString("shortcut_${mode.id}_$slotId", packageName).apply()
+    }
+
+    fun clearShortcutPackage(mode: com.malayalam.launcher.model.ShortcutMode, slotId: String) {
+        prefs.edit().remove("shortcut_${mode.id}_$slotId").apply()
+    }
+
+    private fun firstInstalled(packages: List<String>): String? {
         val pm = context.packageManager
-        if (!slot.assignedPackage.isNullOrBlank()) {
-            if (pm.getLaunchIntentForPackage(slot.assignedPackage) != null) {
-                return slot.assignedPackage
-            }
-        }
-        for (pkg in slot.fallbackPackages) {
-            if (pm.getLaunchIntentForPackage(pkg) != null) {
-                return pkg
-            }
+        for (pkg in packages) {
+            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg
         }
         return null
+    }
+
+    private fun resolveDefaultDialer(): String? {
+        try {
+            val tm = context.getSystemService(Context.TELECOM_SERVICE) as? android.telecom.TelecomManager
+            val def = tm?.defaultDialerPackage
+            if (!def.isNullOrBlank() && context.packageManager.getLaunchIntentForPackage(def) != null) return def
+        } catch (_: Exception) {}
+        val dialIntent = Intent(Intent.ACTION_DIAL)
+        val res = context.packageManager.resolveActivity(dialIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        if (!res.isNullOrBlank() && res != "android" && context.packageManager.getLaunchIntentForPackage(res) != null) return res
+        return firstInstalled(listOf("com.samsung.android.dialer", "com.google.android.dialer", "com.android.dialer"))
+    }
+
+    private fun resolveDefaultSms(): String? {
+        try {
+            val def = android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+            if (!def.isNullOrBlank() && context.packageManager.getLaunchIntentForPackage(def) != null) return def
+        } catch (_: Exception) {}
+        return firstInstalled(listOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms"))
+    }
+
+    private fun resolveDefaultBrowser(): String? {
+        val pm = context.packageManager
+        val browserIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com"))
+        val res = pm.resolveActivity(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        if (!res.isNullOrBlank() && res != "android" && res != context.packageName && pm.getLaunchIntentForPackage(res) != null) {
+            return res
+        }
+        val candidates = pm.queryIntentActivities(browserIntent, PackageManager.MATCH_ALL)
+        for (ri in candidates) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg != "android" && pkg != context.packageName && pm.getLaunchIntentForPackage(pkg) != null) return pkg
+        }
+        return firstInstalled(listOf("com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "com.brave.browser", "com.microsoft.emmx"))
+    }
+
+    private fun resolveDefaultCamera(): String? {
+        val pm = context.packageManager
+        val camIntent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+        val res = pm.resolveActivity(camIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        if (!res.isNullOrBlank() && res != "android" && pm.getLaunchIntentForPackage(res) != null) return res
+        val list = pm.queryIntentActivities(camIntent, 0)
+        for (ri in list) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg != "android" && pm.getLaunchIntentForPackage(pkg) != null) return pkg
+        }
+        return firstInstalled(listOf("com.sec.android.app.camera", "com.google.android.GoogleCamera", "com.android.camera", "com.oneplus.camera", "com.oplus.camera"))
+    }
+
+    private fun resolvePaymentApp(): Pair<String, String>? {
+        val payApps = listOf(
+            "com.google.android.apps.nbu.paisa.user" to "ഗൂഗിൾ പേ",
+            "com.phonepe.app" to "ഫോൺപേ",
+            "com.dreamplug.androidapp" to "ക്രെഡ്",
+            "net.one97.paytm" to "പേടിഎം"
+        )
+        val pm = context.packageManager
+        for ((pkg, title) in payApps) {
+            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg to title
+        }
+        return null
+    }
+
+    private fun resolveNotepadPackage(installedApps: List<AppInfo>): String? {
+        val direct = firstInstalled(listOf(
+            "com.samsung.android.app.notes",
+            "com.google.android.keep",
+            "com.miui.notes",
+            "com.oneplus.note",
+            "com.coloros.note",
+            "com.microsoft.office.onenote"
+        ))
+        if (direct != null) return direct
+        return installedApps.firstOrNull {
+            val l = it.label.lowercase(Locale.ROOT)
+            l.contains("note") || l.contains("memo")
+        }?.packageName
+    }
+
+    fun getResolvedShortcuts(
+        mode: com.malayalam.launcher.model.ShortcutMode,
+        installedApps: List<AppInfo>
+    ): List<com.malayalam.launcher.model.ResolvedShortcut> {
+        val pm = context.packageManager
+        fun makeSlot(id: String, title: String, iconKey: String, autoPkg: String?): com.malayalam.launcher.model.ResolvedShortcut {
+            val slot = ShortcutSlot(id, title, iconKey, prefs.getString("shortcut_${mode.id}_$id", null), emptyList())
+            val customPkg = slot.assignedPackage
+            if (!customPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(customPkg) != null) {
+                val app = installedApps.firstOrNull { it.packageName == customPkg }
+                return com.malayalam.launcher.model.ResolvedShortcut(slot, app?.malayalamLabel ?: title, iconKey, customPkg, false)
+            }
+            if (!autoPkg.isNullOrBlank() && pm.getLaunchIntentForPackage(autoPkg) != null) {
+                return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false)
+            }
+            return com.malayalam.launcher.model.ResolvedShortcut(slot, "+ ആപ്പ്\nചേർക്കാം", "add", null, true)
+        }
+        return when (mode) {
+            com.malayalam.launcher.model.ShortcutMode.MINIMAL -> {
+                val pay = resolvePaymentApp()
+                listOf(
+                    makeSlot("min_phone", "ഫോൺ\nവിളിക്കാം", "phone", resolveDefaultDialer()),
+                    makeSlot("min_msg", "മെസേജ്\nനോക്കൂ", "messages", resolveDefaultSms()),
+                    makeSlot("min_browser", "ബ്രൗസർ", "browser", resolveDefaultBrowser()),
+                    makeSlot("min_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
+                    makeSlot("min_pay", pay?.second ?: "+ ആപ്പ്\nചേർക്കാം", if (pay != null) "payment" else "add", pay?.first),
+                    makeSlot("min_extra", "+ ആപ്പ്\nചേർക്കാം", "add", null)
+                )
+            }
+            com.malayalam.launcher.model.ShortcutMode.BUSINESS -> listOf(
+                makeSlot("biz_phone", "ഫോൺ\nവിളിക്കാം", "phone", resolveDefaultDialer()),
+                makeSlot("biz_msg", "മെസേജ്\nനോക്കൂ", "messages", resolveDefaultSms()),
+                makeSlot("biz_notes", "നോട്ട്പാഡ്", "notepad", resolveNotepadPackage(installedApps)),
+                makeSlot("biz_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
+                makeSlot("biz_w4b", "വാട്ട്‌സ്ആപ്പ്\nബിസിനസ്", "whatsapp", "com.whatsapp.w4b"),
+                makeSlot("biz_gmail", "ജിമെയിൽ", "gmail", "com.google.android.gm")
+            )
+            com.malayalam.launcher.model.ShortcutMode.SOCIAL -> listOf(
+                makeSlot("soc_phone", "ഫോൺ\nവിളിക്കാം", "phone", resolveDefaultDialer()),
+                makeSlot("soc_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
+                makeSlot("soc_wa", "വാട്ട്‌സ്ആപ്പ്", "whatsapp", "com.whatsapp"),
+                makeSlot("soc_fb", "ഫേസ്ബുക്ക്", "facebook", firstInstalled(listOf("com.facebook.katana", "com.facebook.lite"))),
+                makeSlot("soc_yt", "യൂട്യൂബ്", "youtube", "com.google.android.youtube"),
+                makeSlot("soc_ig", "ഇൻസ്റ്റാഗ്രാം", "instagram", "com.instagram.android")
+            )
+        }
     }
 
     fun getSelectedTheme(): LauncherThemeOption {

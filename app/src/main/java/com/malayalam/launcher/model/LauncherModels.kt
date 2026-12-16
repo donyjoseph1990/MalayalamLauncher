@@ -16,12 +16,30 @@ data class AppBadgeCount(
     val count: Int
 )
 
+enum class ShortcutMode(
+    val id: String,
+    val label: String,
+    val malayalamLabel: String
+) {
+    MINIMAL("minimal", "Minimal", "മിനിമൽ"),
+    BUSINESS("business", "Business", "ബിസിനസ്"),
+    SOCIAL("social", "Social", "സോഷ്യൽ")
+}
+
 data class ShortcutSlot(
     val id: String,
     val defaultTitle: String,
     val iconKey: String,
     val assignedPackage: String?,
     val fallbackPackages: List<String>
+)
+
+data class ResolvedShortcut(
+    val slot: ShortcutSlot,
+    val title: String,
+    val iconKey: String,
+    val packageName: String?,
+    val isAddSlot: Boolean
 )
 
 data class WorldClockCity(
