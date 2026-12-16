@@ -900,7 +900,7 @@ private fun ShortcutIconWithBadge(item: ResolvedShortcut, unreadCount: Int) {
             "camera" -> Icon(Icons.Outlined.PhotoCamera, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "gmail" -> Icon(Icons.Outlined.Email, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "payment" -> Icon(Icons.Outlined.AccountBalanceWallet, null, tint = accentColor, modifier = Modifier.size(23.dp))
-            "shopping" -> Icon(Icons.Outlined.ShoppingCart, null, tint = accentColor, modifier = Modifier.size(23.dp))
+            "shopping", "food" -> Icon(Icons.Outlined.ShoppingCart, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "calendar" -> Icon(Icons.Outlined.DateRange, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "maps" -> Icon(Icons.Outlined.LocationOn, null, tint = accentColor, modifier = Modifier.size(23.dp))
             "youtube" -> Icon(Icons.Outlined.PlayArrow, null, tint = accentColor, modifier = Modifier.size(24.dp))
@@ -965,10 +965,7 @@ private fun CategoryVectorCanvas(key: String, color: androidx.compose.ui.graphic
             }
             "bank" -> {
                 val roof = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.5f, h * 0.14f)
-                    lineTo(w * 0.86f, h * 0.36f)
-                    lineTo(w * 0.14f, h * 0.36f)
-                    close()
+                    moveTo(w * 0.5f, h * 0.14f); lineTo(w * 0.86f, h * 0.36f); lineTo(w * 0.14f, h * 0.36f); close()
                 }
                 drawPath(roof, color = color, style = stroke)
                 listOf(0.28f, 0.5f, 0.72f).forEach { px ->
@@ -980,22 +977,14 @@ private fun CategoryVectorCanvas(key: String, color: androidx.compose.ui.graphic
                 drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.18f), androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.64f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), stroke)
                 drawCircle(color, radius = 1.8.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.36f))
                 val hill = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.22f, h * 0.72f)
-                    lineTo(w * 0.48f, h * 0.48f)
-                    lineTo(w * 0.64f, h * 0.62f)
-                    lineTo(w * 0.78f, h * 0.52f)
+                    moveTo(w * 0.22f, h * 0.72f); lineTo(w * 0.48f, h * 0.48f); lineTo(w * 0.64f, h * 0.62f); lineTo(w * 0.78f, h * 0.52f)
                 }
                 drawPath(hill, color = color, style = stroke)
             }
             "files" -> {
                 val folder = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.14f, h * 0.24f)
-                    lineTo(w * 0.42f, h * 0.24f)
-                    lineTo(w * 0.5f, h * 0.34f)
-                    lineTo(w * 0.86f, h * 0.34f)
-                    lineTo(w * 0.86f, h * 0.78f)
-                    lineTo(w * 0.14f, h * 0.78f)
-                    close()
+                    moveTo(w * 0.14f, h * 0.24f); lineTo(w * 0.42f, h * 0.24f); lineTo(w * 0.5f, h * 0.34f)
+                    lineTo(w * 0.86f, h * 0.34f); lineTo(w * 0.86f, h * 0.78f); lineTo(w * 0.14f, h * 0.78f); close()
                 }
                 drawPath(folder, color = color, style = stroke)
             }
@@ -1022,77 +1011,99 @@ private fun CategoryVectorCanvas(key: String, color: androidx.compose.ui.graphic
         }
     }
 }
+private fun renderAdaptiveLayerCropped(layer: android.graphics.drawable.Drawable, size: Int): android.graphics.Bitmap {
+    val full = (size * 1.42f).toInt()
+    val raw = android.graphics.Bitmap.createBitmap(full, full, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(raw)
+    layer.setBounds(0, 0, full, full)
+    layer.draw(c)
+    val inset = (full - size) / 2
+    return android.graphics.Bitmap.createBitmap(raw, inset, inset, size, size)
+}
 
 private fun tintDrawableToThemeColor(drawable: android.graphics.drawable.Drawable, accentArgb: Int): android.graphics.Bitmap {
-    val size = 64
+    val size = 72
     val accentR = (accentArgb shr 16) and 0xFF
     val accentG = (accentArgb shr 8) and 0xFF
     val accentB = accentArgb and 0xFF
 
+    var sourceBmp: android.graphics.Bitmap? = null
+    var fromAdaptiveForeground = false
+
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && drawable is android.graphics.drawable.AdaptiveIconDrawable) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             drawable.monochrome?.let { mono ->
-                val bmp = mono.toBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-                val pixels = IntArray(size * size)
-                bmp.getPixels(pixels, 0, size, 0, 0, size, size)
-                for (i in pixels.indices) {
-                    val a = (pixels[i] ushr 24) and 0xFF
-                    pixels[i] = if (a > 16) (a shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
-                }
-                bmp.setPixels(pixels, 0, size, 0, 0, size, size)
-                return bmp
+                sourceBmp = renderAdaptiveLayerCropped(mono, size)
+                fromAdaptiveForeground = true
             }
+        }
+        if (sourceBmp == null && drawable.foreground != null) {
+            sourceBmp = renderAdaptiveLayerCropped(drawable.foreground, size)
+            fromAdaptiveForeground = true
         }
     }
 
-    val bmp = drawable.toBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val bmp = sourceBmp ?: drawable.toBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
     val pixels = IntArray(size * size)
     bmp.getPixels(pixels, 0, size, 0, 0, size, size)
 
-    val coords = listOf(2, 10, 53, 61)
-    var lumSum = 0f
-    var opaqueCount = 0
-    for (y in coords) {
-        for (x in coords) {
-            val px = pixels[y * size + x]
-            val a = (px ushr 24) and 0xFF
-            if (a > 200) {
-                val r = (px shr 16) and 0xFF
-                val g = (px shr 8) and 0xFF
-                val b = px and 0xFF
-                lumSum += (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                opaqueCount++
+    if (!fromAdaptiveForeground) {
+        var borderOpaque = 0
+        var borderTotal = 0
+        var borderLumSum = 0f
+        for (i in 0 until size) {
+            for (edge in listOf(1, size - 2)) {
+                for (px in listOf(pixels[edge * size + i], pixels[i * size + edge])) {
+                    borderTotal++
+                    val a = (px ushr 24) and 0xFF
+                    if (a > 200) {
+                        borderOpaque++
+                        borderLumSum += (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
+                    }
+                }
             }
+        }
+        if (borderTotal > 0 && borderOpaque.toFloat() / borderTotal > 0.6f) {
+            val bgLum = borderLumSum / borderOpaque
+            for (i in pixels.indices) {
+                val px = pixels[i]
+                val a = (px ushr 24) and 0xFF
+                if (a < 24) { pixels[i] = 0; continue }
+                val lum = (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
+                val outA = ((kotlin.math.abs(lum - bgLum) * 2.4f).coerceIn(0f, 1f) * a).toInt()
+                pixels[i] = if (outA > 18) (outA shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
+            }
+            bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+            return bmp
         }
     }
 
-    val hasSolidBg = opaqueCount >= 12
-    val avgBgLum = if (opaqueCount > 0) lumSum / opaqueCount else 0.5f
-    val isLightBg = hasSolidBg && avgBgLum > 0.65f
+    var minLum = 1f
+    var maxLum = 0f
+    var opaqueCount = 0
+    for (px in pixels) {
+        val a = (px ushr 24) and 0xFF
+        if (a > 40) {
+            val lum = (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
+            if (lum < minLum) minLum = lum
+            if (lum > maxLum) maxLum = lum
+            opaqueCount++
+        }
+    }
 
+    val multiTone = opaqueCount > 10 && (maxLum - minLum) > 0.28f
     for (i in pixels.indices) {
         val px = pixels[i]
         val a = (px ushr 24) and 0xFF
-        if (a < 24) {
-            pixels[i] = 0
-            continue
-        }
-        val r = (px shr 16) and 0xFF
-        val g = (px shr 8) and 0xFF
-        val b = px and 0xFF
-        val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-
-        val outAlpha = if (hasSolidBg) {
-            val diff = if (isLightBg) (avgBgLum - lum) else (lum - avgBgLum)
-            ((diff.coerceIn(0f, 1f) * 2.2f).coerceIn(0f, 1f) * a).toInt()
+        if (a < 24) { pixels[i] = 0; continue }
+        val lum = (0.299f * ((px shr 16) and 0xFF) + 0.587f * ((px shr 8) and 0xFF) + 0.114f * (px and 0xFF)) / 255f
+        val outA = if (multiTone) {
+            val norm = ((maxLum - lum) / (maxLum - minLum)).coerceIn(0f, 1f)
+            ((0.22f + 0.78f * norm) * a).toInt()
         } else {
             a
         }
-        pixels[i] = if (outAlpha > 16) {
-            (outAlpha shl 24) or (accentR shl 16) or (accentG shl 8) or accentB
-        } else {
-            0
-        }
+        pixels[i] = if (outA > 16) (outA shl 24) or (accentR shl 16) or (accentG shl 8) or accentB else 0
     }
     bmp.setPixels(pixels, 0, size, 0, 0, size, size)
     return bmp
