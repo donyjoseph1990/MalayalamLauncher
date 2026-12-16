@@ -497,7 +497,7 @@ class AppRepository(private val context: Context) {
         val current = getRecentAppPackages().toMutableList()
         current.remove(packageName)
         current.add(0, packageName)
-        prefs.edit().putString("recent_apps_csv", current.take(10).joinToString(",")).apply()
+        prefs.edit().putString("recent_apps_csv", current.joinToString(",")).commit()
     }
 
     fun getRecentAppPackages(): List<String> {

@@ -211,7 +211,8 @@ fun HomeScreen(
                                         for (pkg in clockPkgs) {
                                             val launch = context.packageManager.getLaunchIntentForPackage(pkg)
                                             if (launch != null) {
-                                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                repository.recordRecentApp(resolvedPkg)
+                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                 context.startActivity(launch)
                                                 break
                                             }
@@ -520,6 +521,7 @@ fun HomeScreen(
                                 }
                                 if (launch != null) {
                                     item.packageName?.let { repository.recordRecentApp(it) }
+                                    repository.recordRecentApp(resolvedPkg)
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     context.startActivity(launch)
                                 } else {
@@ -559,6 +561,7 @@ fun HomeScreen(
                                 }
                                 if (launch != null) {
                                     item.packageName?.let { repository.recordRecentApp(it) }
+                                    repository.recordRecentApp(resolvedPkg)
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     context.startActivity(launch)
                                 } else {
