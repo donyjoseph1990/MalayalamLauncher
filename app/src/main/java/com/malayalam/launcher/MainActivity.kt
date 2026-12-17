@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(resTick) {
+                if (resTick > 0) installedApps = repository.loadInstalledApps()
                 if (resTick > 0 && availableRelease == null) {
                     val prefs = context.getSharedPreferences("malayalam_launcher_prefs", Context.MODE_PRIVATE)
                     val todayStr = LocalDate.now().toString()
