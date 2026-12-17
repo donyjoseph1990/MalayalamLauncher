@@ -17,7 +17,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import android.media.SoundEffectConstants
+import android.view.SoundEffectConstants
 import android.view.HapticFeedbackConstants
 import android.net.Uri
 import android.provider.AlarmClock
