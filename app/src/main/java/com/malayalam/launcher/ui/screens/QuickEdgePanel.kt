@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -45,7 +47,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
@@ -62,6 +63,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -73,6 +75,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -96,23 +100,23 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private data class QuickPanelSpec(val id: String, val en: String, val ml: String)
+private data class QuickPanelSpec(val id: String, val ml: String)
 
 private val allQuickPanelSpecs = listOf(
-    QuickPanelSpec("apps", "Apps", "ആപ്പുകൾ"),
-    QuickPanelSpec("people", "People", "വ്യക്തികൾ"),
-    QuickPanelSpec("tasks", "Tasks", "ടാസ്ക്കുകൾ"),
-    QuickPanelSpec("weather", "Weather", "കാലാവസ്ഥ"),
-    QuickPanelSpec("tools", "Tools", "ടൂളുകൾ"),
-    QuickPanelSpec("clipboard", "Clipboard", "ക്ലിപ്പ്"),
-    QuickPanelSpec("reminders", "Reminder", "ഓർമ്മ")
+    QuickPanelSpec("apps", "ആപ്പുകൾ"),
+    QuickPanelSpec("people", "വ്യക്തികൾ"),
+    QuickPanelSpec("tasks", "ടാസ്ക്കുകൾ"),
+    QuickPanelSpec("weather", "കാലാവസ്ഥ"),
+    QuickPanelSpec("tools", "ടൂളുകൾ"),
+    QuickPanelSpec("clipboard", "ക്ലിപ്പ്"),
+    QuickPanelSpec("reminders", "ഓർമ്മ")
 )
 
 private val panelGlassTop = Color(0xFF525654).copy(alpha = 0.62f)
 private val panelGlassBottom = Color(0xFF313432).copy(alpha = 0.68f)
 private val panelGlassRim = Color.White.copy(alpha = 0.22f)
 private val panelTextWhite = Color.White.copy(alpha = 0.96f)
-private val panelTextSoft = Color.White.copy(alpha = 0.72f)
+private val panelTextSoft = Color.White.copy(alpha = 0.74f)
 private val panelTileBg = Color.White.copy(alpha = 0.16f)
 
 @Composable
@@ -126,7 +130,6 @@ fun QuickEdgePanelOverlay(
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
-    val isMalayalam = repository.isDrawerMalayalam()
 
     var enabledPanels by remember { mutableStateOf(repository.getEnabledQuickPanels()) }
     var activePanelIndex by remember { mutableIntStateOf(0) }
@@ -144,8 +147,8 @@ fun QuickEdgePanelOverlay(
 
     var clipItems by remember { mutableStateOf(repository.getQuickPanelClipboard()) }
 
-    var currentCity by remember(isOpen) { mutableStateOf(repository.getCurrentCity()) }
-    var weather by remember(isOpen) { mutableStateOf(WeatherState(cityName = currentCity)) }
+    var currentCity by remember(isOpen, showPanelsSelector) { mutableStateOf(repository.getCurrentCity()) }
+    var weather by remember(isOpen, showPanelsSelector) { mutableStateOf(WeatherState(cityName = currentCity)) }
     var weatherRefreshTick by remember { mutableIntStateOf(0) }
 
     var azimuthDeg by remember { mutableFloatStateOf(0f) }
@@ -159,8 +162,8 @@ fun QuickEdgePanelOverlay(
         panelPackages.mapNotNull { pkg -> installedApps.firstOrNull { it.packageName == pkg } }
     }
 
-    LaunchedEffect(isOpen, activePanelId, currentCity, weatherRefreshTick) {
-        if (isOpen && activePanelId == "weather") {
+    LaunchedEffect(isOpen, activePanelId, showPanelsSelector, currentCity, weatherRefreshTick) {
+        if ((isOpen && activePanelId == "weather") || showPanelsSelector) {
             weather = repository.fetchLiveWeather(currentCity)
         }
     }
@@ -254,12 +257,10 @@ fun QuickEdgePanelOverlay(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // S24 Ultra-style ultra-translucent slim left-edge pull handle
         if (!isOpen) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .offset(x = (-18).dp)
                     .width(24.dp)
                     .height(114.dp)
                     .systemGestureExclusion()
@@ -299,7 +300,6 @@ fun QuickEdgePanelOverlay(
             }
         }
 
-        // Subtle transparent tap-to-close backdrop
         if (isOpen) {
             Box(
                 modifier = Modifier
@@ -313,21 +313,19 @@ fun QuickEdgePanelOverlay(
             )
         }
 
-        // Floating rounded vertical smoked-glass pill matching SS 1
         AnimatedVisibility(
             visible = isOpen,
-            enter = slideInHorizontally(initialOffsetX = { -it - 40 }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { -it - 40 }) + fadeOut(),
+            enter = slideInHorizontally(initialOffsetX = { -it - 24 }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { -it - 24 }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = (-10).dp)
-                .padding(vertical = 26.dp)
+                .padding(start = 2.dp, top = 2.dp, bottom = 2.dp)
                 .fillMaxHeight()
         ) {
             val pillShape = RoundedCornerShape(34.dp)
             Box(
                 modifier = Modifier
-                    .width(94.dp)
+                    .width(96.dp)
                     .fillMaxHeight()
                     .clip(pillShape)
                     .background(Brush.verticalGradient(listOf(panelGlassTop, panelGlassBottom)))
@@ -357,20 +355,35 @@ fun QuickEdgePanelOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp, vertical = 14.dp),
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (isMalayalam) activeSpec.ml else activeSpec.en,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "ത്വരിത\nഗമന\nജാലകം",
+                        fontSize = 11.sp,
+                        lineHeight = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = panelTextWhite,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    HorizontalDivider(
+                        color = Color.White.copy(alpha = 0.20f),
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = activeSpec.ml,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
                         color = panelTextSoft,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     if (enabledPanels.size > 1) {
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -380,28 +393,27 @@ fun QuickEdgePanelOverlay(
                                     modifier = Modifier
                                         .size(if (idx == safeIndex) 6.dp else 4.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (idx == safeIndex) panelTextWhite
-                                            else Color.White.copy(alpha = 0.32f)
-                                        )
+                                        .background(if (idx == safeIndex) panelTextWhite else Color.White.copy(alpha = 0.34f))
                                         .clickable { activePanelIndex = idx; isEditing = false }
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     AnimatedContent(
                         targetState = activePanelId,
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "quickPanelSwitch",
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clipToBounds()
                     ) { panelId ->
                         when (panelId) {
                             "apps" -> QuickAppsBody(
                                 panelApps = panelApps,
-                                isMalayalam = isMalayalam,
                                 isEditing = isEditing,
                                 onLaunch = { app ->
                                     val launch = context.packageManager.getLaunchIntentForPackage(app.packageName)
@@ -428,13 +440,13 @@ fun QuickEdgePanelOverlay(
                             )
                             "people" -> QuickPeopleBody(
                                 people = people,
-                                isMalayalam = isMalayalam,
                                 isEditing = isEditing,
                                 onCall = { person ->
                                     try {
-                                        val i = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${person.phone}"))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(i)
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:${person.phone}"))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
                                         onClose()
                                     } catch (_: Exception) {}
                                 },
@@ -448,12 +460,10 @@ fun QuickEdgePanelOverlay(
                             "tasks" -> QuickTasksBody(
                                 context = context,
                                 installedApps = installedApps,
-                                isMalayalam = isMalayalam,
                                 onLaunched = onClose
                             )
                             "weather" -> QuickWeatherBody(
                                 weather = weather,
-                                isMalayalam = isMalayalam,
                                 onRefresh = { weatherRefreshTick++ },
                                 onOpenWeather = {
                                     val wi = Intent(Intent.ACTION_MAIN).apply {
@@ -478,16 +488,14 @@ fun QuickEdgePanelOverlay(
                             "tools" -> QuickToolsBody(
                                 azimuthDeg = azimuthDeg,
                                 torchOn = torchOn,
-                                isMalayalam = isMalayalam,
                                 onToggleTorch = {
                                     val next = !torchOn
                                     if (toggleQuickTorch(context, next)) torchOn = next
-                                    else Toast.makeText(context, "Flashlight labhyamalla", Toast.LENGTH_SHORT).show()
+                                    else Toast.makeText(context, "ടോർച്ച് ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
                                 }
                             )
                             "clipboard" -> QuickClipboardBody(
                                 items = clipItems,
-                                isMalayalam = isMalayalam,
                                 isEditing = isEditing,
                                 onRefresh = {
                                     val latest = readQuickClipboardText(context)
@@ -496,13 +504,13 @@ fun QuickEdgePanelOverlay(
                                         clipItems = updated
                                         repository.saveQuickPanelClipboard(updated)
                                     } else {
-                                        Toast.makeText(context, "Clipboard empty aanu", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "ക്ലിപ്പ്ബോർഡ് ശൂന്യമാണ്", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onCopy = { text ->
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText("Copied", text))
-                                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "പകർത്തി", Toast.LENGTH_SHORT).show()
                                 },
                                 onRemove = { text ->
                                     val updated = clipItems.filterNot { it == text }
@@ -512,7 +520,6 @@ fun QuickEdgePanelOverlay(
                             )
                             else -> QuickRemindersBody(
                                 items = reminders,
-                                isMalayalam = isMalayalam,
                                 isEditing = isEditing,
                                 onToggleDone = { id ->
                                     val updated = reminders.map { if (it.id == id) it.copy(isDone = !it.isDone) else it }
@@ -529,9 +536,13 @@ fun QuickEdgePanelOverlay(
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(5.dp))
+                    HorizontalDivider(
+                        color = Color.White.copy(alpha = 0.16f),
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Bottom bar matching SS 1: 3x3 Grid, Panels Selector, Edit Pencil
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -543,9 +554,7 @@ fun QuickEdgePanelOverlay(
                                 onOpenAllApps()
                             },
                             contentAlignment = Alignment.Center
-                        ) {
-                            QuickDotsGridIcon(panelTextWhite)
-                        }
+                        ) { QuickDotsGridIcon(panelTextWhite) }
 
                         Box(
                             modifier = Modifier.size(26.dp).clip(CircleShape).clickable {
@@ -553,9 +562,7 @@ fun QuickEdgePanelOverlay(
                                 showPanelsSelector = true
                             },
                             contentAlignment = Alignment.Center
-                        ) {
-                            QuickPanelsStackIcon(panelTextWhite)
-                        }
+                        ) { QuickPanelsStackIcon(panelTextWhite) }
 
                         Box(
                             modifier = Modifier
@@ -567,7 +574,7 @@ fun QuickEdgePanelOverlay(
                         ) {
                             Icon(
                                 imageVector = if (isEditing) Icons.Outlined.Check else Icons.Outlined.Edit,
-                                contentDescription = "Edit",
+                                contentDescription = "തിരുത്തുക",
                                 tint = panelTextWhite,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -581,7 +588,8 @@ fun QuickEdgePanelOverlay(
     if (showPanelsSelector) {
         PanelsSelectorModal(
             enabledPanels = enabledPanels,
-            isMalayalam = isMalayalam,
+            panelApps = panelApps,
+            weather = weather,
             accentColor = palette.accent,
             onTogglePanel = { id ->
                 val updated = if (id in enabledPanels) {
@@ -620,12 +628,12 @@ fun QuickEdgePanelOverlay(
             containerColor = palette.cardSurface,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isMalayalam) "ആപ്പ് ചേർക്കുക" else "Add App", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                    Text("ആപ്പ് ചേർക്കുക", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        placeholder = { Text(if (isMalayalam) "തിരയുക..." else "Search app...", fontSize = 13.sp, color = palette.textSecondary) },
+                        placeholder = { Text("ആപ്പ് തിരയുക...", fontSize = 13.sp, color = palette.textSecondary) },
                         leadingIcon = { Icon(Icons.Outlined.Search, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (query.isNotEmpty()) {
@@ -643,31 +651,28 @@ fun QuickEdgePanelOverlay(
                 LazyColumn(modifier = Modifier.fillMaxWidth().height(290.dp)) {
                     items(available, key = { it.packageName }) { app ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val updated = panelPackages + app.packageName
-                                    panelPackages = updated
-                                    repository.saveQuickPanelPackages(updated)
-                                    showAddAppDialog = false
-                                }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val updated = panelPackages + app.packageName
+                                panelPackages = updated
+                                repository.saveQuickPanelPackages(updated)
+                                showAddAppDialog = false
+                            }.padding(vertical = 8.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val bmp = remember(app.packageName) {
                                 try { app.icon?.toBitmap(96, 96)?.asImageBitmap() } catch (_: Exception) { null }
                             }
                             if (bmp != null) {
-                                Image(bmp, app.label, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                                Image(bmp, app.malayalamLabel, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
                                 Spacer(Modifier.width(12.dp))
                             }
-                            Text(if (isMalayalam) app.malayalamLabel else app.label, fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.malayalamLabel, fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAddAppDialog = false }) { Text("Close", color = palette.accent) }
+                TextButton(onClick = { showAddAppDialog = false }) { Text("അടയ്ക്കുക", color = palette.accent) }
             }
         )
     }
@@ -678,7 +683,7 @@ fun QuickEdgePanelOverlay(
         AlertDialog(
             onDismissRequest = { showAddPersonDialog = false },
             containerColor = palette.cardSurface,
-            title = { Text(if (isMalayalam) "വ്യക്തിയെ ചേർക്കുക" else "Add Contact", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
+            title = { Text("വ്യക്തിയെ ചേർക്കുക", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -686,7 +691,7 @@ fun QuickEdgePanelOverlay(
                             try {
                                 contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
                             } catch (_: Exception) {
-                                Toast.makeText(context, "Contacts app labhyamalla", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Contacts ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
@@ -694,10 +699,10 @@ fun QuickEdgePanelOverlay(
                     ) {
                         Icon(Icons.Outlined.Person, null, tint = palette.badgeText, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isMalayalam) "Contacts-ൽ നിന്ന് തിരഞ്ഞെടുക്കുക" else "Pick from Contacts", color = palette.badgeText, fontSize = 13.sp)
+                        Text("Contacts-ൽ നിന്ന് തിരഞ്ഞെടുക്കുക", color = palette.badgeText, fontSize = 12.sp)
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, singleLine = true, label = { Text("Phone number") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("പേര്") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, singleLine = true, label = { Text("ഫോൺ നമ്പർ") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -708,26 +713,26 @@ fun QuickEdgePanelOverlay(
                         repository.saveQuickPanelPeople(updated)
                         showAddPersonDialog = false
                     }
-                }) { Text("Save", color = palette.accent, fontWeight = FontWeight.Bold) }
+                }) { Text("സേവ്", color = palette.accent, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddPersonDialog = false }) { Text("Cancel", color = palette.textSecondary) }
+                TextButton(onClick = { showAddPersonDialog = false }) { Text("വേണ്ട", color = palette.textSecondary) }
             }
         )
     }
 
     if (showAddReminderDialog) {
         var text by remember { mutableStateOf("") }
-        var due by remember { mutableStateOf("Today") }
+        var due by remember { mutableStateOf("ഇന്ന്") }
         AlertDialog(
             onDismissRequest = { showAddReminderDialog = false },
             containerColor = palette.cardSurface,
-            title = { Text(if (isMalayalam) "പുതിയ ഓർമ്മക്കുറിപ്പ്" else "Add Reminder", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
+            title = { Text("പുതിയ ഓർമ്മക്കുറിപ്പ്", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Reminder") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("ഓർമ്മക്കുറിപ്പ്") }, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Today", "Tomorrow", "Upcoming").forEach { tag ->
+                        listOf("ഇന്ന്", "നാളെ", "പിന്നീട്").forEach { tag ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (due == tag) palette.accent else palette.background,
@@ -747,10 +752,10 @@ fun QuickEdgePanelOverlay(
                         repository.saveQuickPanelReminders(updated)
                         showAddReminderDialog = false
                     }
-                }) { Text("Save", color = palette.accent, fontWeight = FontWeight.Bold) }
+                }) { Text("സേവ്", color = palette.accent, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddReminderDialog = false }) { Text("Cancel", color = palette.textSecondary) }
+                TextButton(onClick = { showAddReminderDialog = false }) { Text("വേണ്ട", color = palette.textSecondary) }
             }
         )
     }
@@ -759,7 +764,6 @@ fun QuickEdgePanelOverlay(
 @Composable
 private fun QuickAppsBody(
     panelApps: List<AppInfo>,
-    isMalayalam: Boolean,
     isEditing: Boolean,
     onLaunch: (AppInfo) -> Unit,
     onRemove: (String) -> Unit,
@@ -768,42 +772,32 @@ private fun QuickAppsBody(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         itemsIndexed(panelApps, key = { _, app -> app.packageName }) { index, app ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { if (!isEditing) onLaunch(app) }
-                    .padding(vertical = 2.dp)
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (!isEditing) onLaunch(app) }.padding(vertical = 2.dp)
             ) {
-                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                     val bmp = remember(app.packageName) {
                         try { app.icon?.toBitmap(108, 108)?.asImageBitmap() } catch (_: Exception) { null }
                     }
                     if (bmp != null) {
-                        Image(bmp, app.label, Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)))
+                        Image(bmp, app.malayalamLabel, Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)))
                     }
                     if (isEditing) {
                         Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFD93025))
-                                .clickable { onRemove(app.packageName) },
+                            modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(Color(0xFFD93025)).clickable { onRemove(app.packageName) },
                             contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.Close, "Remove", tint = Color.White, modifier = Modifier.size(11.dp))
-                        }
+                        ) { Icon(Icons.Outlined.Close, "Remove", tint = Color.White, modifier = Modifier.size(11.dp)) }
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (isMalayalam) app.malayalamLabel else app.label,
+                    text = app.malayalamLabel,
                     fontSize = 10.sp,
                     color = panelTextWhite,
                     maxLines = 1,
@@ -814,16 +808,14 @@ private fun QuickAppsBody(
                 if (isEditing) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
                         if (index > 0) {
-                            Box(
-                                modifier = Modifier.size(20.dp).clip(CircleShape).background(panelTileBg).clickable { onMove(index, index - 1) },
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Outlined.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                            Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(panelTileBg).clickable { onMove(index, index - 1) }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
                         }
                         if (index < panelApps.lastIndex) {
-                            Box(
-                                modifier = Modifier.size(20.dp).clip(CircleShape).background(panelTileBg).clickable { onMove(index, index + 1) },
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Outlined.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                            Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(panelTileBg).clickable { onMove(index, index + 1) }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
                         }
                     }
                 }
@@ -840,13 +832,13 @@ private fun QuickAppsBody(
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f)
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 Box(
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(panelTileBg).clickable(onClick = onAddClick),
+                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(panelTileBg).clickable(onClick = onAddClick),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Outlined.Add, "Add", tint = panelTextWhite, modifier = Modifier.size(22.dp)) }
-                Spacer(Modifier.height(3.dp))
-                Text(if (isMalayalam) "ചേർക്കുക" else "Add", fontSize = 10.sp, color = panelTextSoft, maxLines = 1)
+                ) { Icon(Icons.Outlined.Add, "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(22.dp)) }
+                Spacer(Modifier.height(2.dp))
+                Text("ചേർക്കുക", fontSize = 10.sp, color = panelTextSoft, maxLines = 1)
             }
         }
     }
@@ -855,74 +847,52 @@ private fun QuickAppsBody(
 @Composable
 private fun QuickPeopleBody(
     people: List<QuickPanelPerson>,
-    isMalayalam: Boolean,
     isEditing: Boolean,
     onCall: (QuickPanelPerson) -> Unit,
     onRemove: (String) -> Unit,
     onAddClick: () -> Unit
 ) {
     val avatarColors = listOf(Color(0xFF4F81BD), Color(0xFFC0504D), Color(0xFF54A876), Color(0xFFD4942A), Color(0xFF8064A2))
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
         itemsIndexed(people, key = { _, p -> p.id }) { idx, person ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth().clickable { if (!isEditing) onCall(person) }
-            ) {
-                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier.size(44.dp).clip(CircleShape).background(avatarColors[idx % avatarColors.size]),
-                        contentAlignment = Alignment.Center
-                    ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().clickable { if (!isEditing) onCall(person) }) {
+                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(avatarColors[idx % avatarColors.size]), contentAlignment = Alignment.Center) {
                         Text(person.name.take(1).uppercase(Locale.ROOT), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     if (isEditing) {
-                        Box(
-                            modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(Color(0xFFD93025)).clickable { onRemove(person.id) },
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Outlined.Close, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
+                        Box(modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(Color(0xFFD93025)).clickable { onRemove(person.id) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Close, null, tint = Color.White, modifier = Modifier.size(11.dp))
+                        }
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(person.name, fontSize = 10.sp, color = panelTextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onAddClick),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Outlined.Add, "Add", tint = panelTextWhite, modifier = Modifier.size(22.dp)) }
-                Spacer(Modifier.height(3.dp))
-                Text(if (isMalayalam) "ചേർക്കുക" else "Add", fontSize = 10.sp, color = panelTextSoft)
+                Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onAddClick), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Add, "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Text("ചേർക്കുക", fontSize = 10.sp, color = panelTextSoft)
             }
         }
     }
 }
 
 @Composable
-private fun QuickTasksBody(
-    context: Context,
-    installedApps: List<AppInfo>,
-    isMalayalam: Boolean,
-    onLaunched: () -> Unit
-) {
+private fun QuickTasksBody(context: Context, installedApps: List<AppInfo>, onLaunched: () -> Unit) {
     val tasks = listOf(
-        Triple("event", if (isMalayalam) "ഇവന്റ്" else "Event", Color(0xFF2EA396)),
-        Triple("alarm", if (isMalayalam) "അലാറം" else "Alarm", Color(0xFFF2A900)),
-        Triple("camera", if (isMalayalam) "ക്യാമറ" else "Camera", Color(0xFF6B7CFF)),
-        Triple("voice", if (isMalayalam) "വോയ്സ്" else "Voice", Color(0xFFE53935)),
-        Triple("note", if (isMalayalam) "നോട്ട്" else "Note", Color(0xFFF5C443)),
-        Triple("contact", if (isMalayalam) "കോൺടാക്റ്റ്" else "Contact", Color(0xFFD84315))
+        Triple("event", "ഇവന്റ്", Color(0xFF2EA396)),
+        Triple("alarm", "അലാറം", Color(0xFFF2A900)),
+        Triple("camera", "ക്യാമറ", Color(0xFF6B7CFF)),
+        Triple("voice", "വോയ്സ്", Color(0xFFE53935)),
+        Triple("note", "നോട്ട്", Color(0xFFF5C443)),
+        Triple("contact", "കോൺടാക്റ്റ്", Color(0xFFD84315))
     )
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(tasks, key = { it.first }) { (key, label, dot) ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -931,159 +901,88 @@ private fun QuickTasksBody(
                     onLaunched()
                 }.padding(vertical = 2.dp)
             ) {
-                Box(modifier = Modifier.size(46.dp)) {
-                    Box(
-                        modifier = Modifier.size(42.dp).align(Alignment.Center).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.90f)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                Box(modifier = Modifier.size(44.dp)) {
+                    Box(modifier = Modifier.size(40.dp).align(Alignment.Center).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
                         when (key) {
-                            "event" -> Icon(Icons.Outlined.DateRange, null, tint = Color(0xFF1F2A2A), modifier = Modifier.size(22.dp))
+                            "event" -> Icon(Icons.Outlined.DateRange, null, tint = Color(0xFF1F2A2A), modifier = Modifier.size(21.dp))
                             "alarm" -> QuickSimpleBadgeIcon("alarm", Color(0xFF1F2A2A))
                             "camera" -> QuickSimpleBadgeIcon("camera", Color(0xFF1F2A2A))
                             "voice" -> QuickSimpleBadgeIcon("mic", Color(0xFF1F2A2A))
-                            "note" -> Icon(Icons.Outlined.Edit, null, tint = Color(0xFF1F2A2A), modifier = Modifier.size(20.dp))
-                            else -> Icon(Icons.Outlined.Person, null, tint = Color(0xFF1F2A2A), modifier = Modifier.size(22.dp))
+                            "note" -> Icon(Icons.Outlined.Edit, null, tint = Color(0xFF1F2A2A), modifier = Modifier.size(19.dp))
+                            else -> Icon(Icons.Outlined.Person, null, tint = Color(0xFF1F2A2A), modifier = Modifier.size(21.dp))
                         }
                     }
-                    Box(modifier = Modifier.size(14.dp).align(Alignment.BottomEnd).clip(CircleShape).background(dot).border(1.dp, Color.White, CircleShape))
+                    Box(modifier = Modifier.size(13.dp).align(Alignment.BottomEnd).clip(CircleShape).background(dot).border(1.dp, Color.White, CircleShape))
                 }
-                Spacer(Modifier.height(3.dp))
-                Text(label, fontSize = 10.sp, color = panelTextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(label, fontSize = 9.5.sp, color = panelTextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 @Composable
-private fun QuickWeatherBody(
-    weather: WeatherState,
-    isMalayalam: Boolean,
-    onRefresh: () -> Unit,
-    onOpenWeather: () -> Unit
-) {
+private fun QuickWeatherBody(weather: WeatherState, onRefresh: () -> Unit, onOpenWeather: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().clickable(onClick = onOpenWeather).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().clickable(onClick = onOpenWeather).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Icon(Icons.Outlined.LocationOn, null, tint = panelTextSoft, modifier = Modifier.size(16.dp))
         Spacer(Modifier.height(2.dp))
         Text(weather.cityName, fontSize = 11.sp, color = panelTextWhite, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         QuickWeatherCanvasIcon(weather.condition)
         Spacer(Modifier.height(10.dp))
-        Text(weather.tempC, fontSize = 28.sp, fontWeight = FontWeight.Light, color = panelTextWhite)
+        Text(weather.tempC, fontSize = 27.sp, fontWeight = FontWeight.Light, color = panelTextWhite)
         Spacer(Modifier.height(4.dp))
         Text(weather.condition, fontSize = 10.sp, color = panelTextSoft, maxLines = 2, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(20.dp))
-        Box(
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onRefresh),
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Outlined.Refresh, null, tint = panelTextWhite, modifier = Modifier.size(16.dp)) }
-        Spacer(Modifier.height(6.dp))
-        Text(if (isMalayalam) "തുറക്കാം" else "Tap", fontSize = 9.sp, color = panelTextSoft)
+        Spacer(Modifier.height(18.dp))
+        Box(modifier = Modifier.size(32.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onRefresh), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Refresh, null, tint = panelTextWhite, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.height(5.dp))
+        Text("തുറക്കാം", fontSize = 9.5.sp, color = panelTextSoft)
     }
 }
 
 @Composable
-private fun QuickToolsBody(
-    azimuthDeg: Float,
-    torchOn: Boolean,
-    isMalayalam: Boolean,
-    onToggleTorch: () -> Unit
-) {
+private fun QuickToolsBody(azimuthDeg: Float, torchOn: Boolean, onToggleTorch: () -> Unit) {
     val dir = when (((azimuthDeg + 22.5f) / 45f).toInt() % 8) {
         0 -> "N"; 1 -> "NE"; 2 -> "E"; 3 -> "SE"; 4 -> "S"; 5 -> "SW"; 6 -> "W"; else -> "NW"
     }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly
-    ) {
-        Box(modifier = Modifier.size(78.dp), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                val r = size.minDimension / 2f - 4.dp.toPx()
-                drawCircle(Color.White.copy(alpha = 0.25f), r, c, style = Stroke(1.5.dp.toPx()))
-                drawCircle(Color(0xFF4F8CFF), r - 5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
-                for (i in 0 until 24) {
-                    val ang = ((i * 15f) - azimuthDeg - 90f) * PI / 180.0
-                    val inner = if (i % 6 == 0) r - 9.dp.toPx() else r - 5.dp.toPx()
-                    val tickCol = if (i == 0) Color(0xFFFF5252) else Color.White.copy(alpha = 0.55f)
-                    drawLine(
-                        color = tickCol,
-                        start = Offset(c.x + (cos(ang) * inner).toFloat(), c.y + (sin(ang) * inner).toFloat()),
-                        end = Offset(c.x + (cos(ang) * r).toFloat(), c.y + (sin(ang) * r).toFloat()),
-                        strokeWidth = if (i == 0) 2.5.dp.toPx() else 1.dp.toPx()
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(dir, fontSize = 10.sp, color = Color(0xFF8DB5FF), fontWeight = FontWeight.Bold)
-                Text("${azimuthDeg.roundToInt()}°", fontSize = 17.sp, color = panelTextWhite, fontWeight = FontWeight.SemiBold)
-            }
-        }
+    Column(modifier = Modifier.fillMaxSize().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+        CompassDialGraphic(azimuthDeg = azimuthDeg, centerDir = dir, isPreview = false)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(if (torchOn) Color(0xFFF5C443) else panelTileBg)
-                    .clickable(onClick = onToggleTorch),
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(if (torchOn) Color(0xFFF5C443) else panelTileBg).clickable(onClick = onToggleTorch),
                 contentAlignment = Alignment.Center
             ) { QuickSimpleBadgeIcon("torch", if (torchOn) Color(0xFF1F1F1F) else panelTextWhite) }
             Spacer(Modifier.height(5.dp))
-            Text(
-                text = if (torchOn) (if (isMalayalam) "ഓൺ" else "ON") else (if (isMalayalam) "ടോർച്ച്" else "Torch"),
-                fontSize = 10.sp,
-                color = panelTextWhite
-            )
+            Text(if (torchOn) "ഓൺ" else "ടോർച്ച്", fontSize = 10.sp, color = panelTextWhite)
         }
     }
 }
 
 @Composable
-private fun QuickClipboardBody(
-    items: List<String>,
-    isMalayalam: Boolean,
-    isEditing: Boolean,
-    onRefresh: () -> Unit,
-    onCopy: (String) -> Unit,
-    onRemove: (String) -> Unit
-) {
+private fun QuickClipboardBody(items: List<String>, isEditing: Boolean, onRefresh: () -> Unit, onCopy: (String) -> Unit, onRemove: (String) -> Unit) {
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = panelTileBg,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onRefresh)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Surface(shape = RoundedCornerShape(10.dp), color = panelTileBg, modifier = Modifier.fillMaxWidth().clickable(onClick = onRefresh)) {
+            Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Refresh, null, tint = panelTextWhite, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(3.dp))
-                Text(if (isMalayalam) "എടുക്കൂ" else "Paste", fontSize = 10.sp, color = panelTextWhite)
+                Text("എടുക്കൂ", fontSize = 10.sp, color = panelTextWhite)
             }
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (items.isEmpty()) {
-                item {
-                    Text(if (isMalayalam) "ശൂന്യമാണ്" else "Empty", fontSize = 10.sp, color = panelTextSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 20.dp))
-                }
+                item { Text("ശൂന്യമാണ്", fontSize = 10.sp, color = panelTextSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) }
             }
             items(items, key = { it }) { snippet ->
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(panelTileBg).clickable {
-                        if (isEditing) onRemove(snippet) else onCopy(snippet)
-                    }.padding(7.dp)
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(panelTileBg).clickable { if (isEditing) onRemove(snippet) else onCopy(snippet) }.padding(7.dp)) {
                     Text(snippet, fontSize = 10.sp, color = panelTextWhite, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (isEditing) {
-                        Icon(Icons.Outlined.Delete, null, tint = Color(0xFFFF8A80), modifier = Modifier.size(13.dp).align(Alignment.TopEnd))
-                    }
+                    if (isEditing) Icon(Icons.Outlined.Delete, null, tint = Color(0xFFFF8A80), modifier = Modifier.size(13.dp).align(Alignment.TopEnd))
                 }
             }
         }
@@ -1091,51 +990,33 @@ private fun QuickClipboardBody(
 }
 
 @Composable
-private fun QuickRemindersBody(
-    items: List<QuickPanelReminder>,
-    isMalayalam: Boolean,
-    isEditing: Boolean,
-    onToggleDone: (String) -> Unit,
-    onRemove: (String) -> Unit,
-    onAddClick: () -> Unit
-) {
+private fun QuickRemindersBody(items: List<QuickPanelReminder>, isEditing: Boolean, onToggleDone: (String) -> Unit, onRemove: (String) -> Unit, onAddClick: () -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val groups = listOf("Today", "Tomorrow", "Upcoming")
+        val groups = listOf("ഇന്ന്", "നാളെ", "പിന്നീട്", "Today", "Tomorrow", "Upcoming")
         groups.forEach { grp ->
             val rows = items.filter { it.dueLabel == grp }
             if (rows.isNotEmpty()) {
                 item(key = "hdr_$grp") {
-                    Text(grp, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9EC0FF))
+                    Text(
+                        text = when (grp) { "Today" -> "ഇന്ന്"; "Tomorrow" -> "നാളെ"; "Upcoming" -> "പിന്നീട്"; else -> grp },
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9EC0FF)
+                    )
                 }
                 items(rows, key = { it.id }) { rem ->
-                    Box(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(panelTileBg).clickable {
-                            if (isEditing) onRemove(rem.id) else onToggleDone(rem.id)
-                        }.padding(7.dp)
-                    ) {
-                        Text(
-                            text = rem.text,
-                            fontSize = 10.sp,
-                            color = if (rem.isDone) panelTextSoft else panelTextWhite,
-                            textDecoration = if (rem.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isEditing) {
-                            Icon(Icons.Outlined.Close, null, tint = Color(0xFFFF8A80), modifier = Modifier.size(13.dp).align(Alignment.TopEnd))
-                        }
+                    Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(panelTileBg).clickable { if (isEditing) onRemove(rem.id) else onToggleDone(rem.id) }.padding(7.dp)) {
+                        Text(rem.text, fontSize = 10.sp, color = if (rem.isDone) panelTextSoft else panelTextWhite, textDecoration = if (rem.isDone) TextDecoration.LineThrough else TextDecoration.None, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (isEditing) Icon(Icons.Outlined.Close, null, tint = Color(0xFFFF8A80), modifier = Modifier.size(13.dp).align(Alignment.TopEnd))
                     }
                 }
             }
         }
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onAddClick),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Outlined.Add, "Add", tint = panelTextWhite, modifier = Modifier.size(18.dp)) }
+                Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onAddClick), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Add, "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.height(2.dp))
-                Text(if (isMalayalam) "ചേർക്കുക" else "Add", fontSize = 9.sp, color = panelTextSoft)
+                Text("ചേർക്കുക", fontSize = 9.sp, color = panelTextSoft)
             }
         }
     }
@@ -1144,38 +1025,28 @@ private fun QuickRemindersBody(
 @Composable
 private fun PanelsSelectorModal(
     enabledPanels: List<String>,
-    isMalayalam: Boolean,
+    panelApps: List<AppInfo>,
+    weather: WeatherState,
     accentColor: Color,
     onTogglePanel: (String) -> Unit,
     onEditApps: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0A)).systemBarsPadding().padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (isMalayalam) "‹  പാനലുകൾ" else "‹  Panels", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.clickable(onClick = onDismiss))
-                TextButton(onClick = onDismiss) { Text("Done", color = accentColor, fontWeight = FontWeight.Bold) }
+        Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0A)).systemBarsPadding().padding(16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("‹  പാനലുകൾ", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.clickable(onClick = onDismiss))
+                TextButton(onClick = onDismiss) { Text("കഴിഞ്ഞു", color = accentColor, fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(14.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF18191C)).padding(vertical = 22.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF18191C)).padding(vertical = 20.dp)) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     allQuickPanelSpecs.forEach { spec ->
                         val checked = spec.id in enabledPanels
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(88.dp).clickable { onTogglePanel(spec.id) }
-                        ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(92.dp).clickable { onTogglePanel(spec.id) }) {
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
@@ -1187,17 +1058,17 @@ private fun PanelsSelectorModal(
                                 if (checked) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(if (isMalayalam) spec.ml else spec.en, fontSize = 13.sp, color = Color.White, maxLines = 1)
-                            Spacer(Modifier.height(14.dp))
+                            Text(spec.ml, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(12.dp))
                             Box(
-                                modifier = Modifier.width(82.dp).height(340.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF040404)).padding(10.dp),
+                                modifier = Modifier.width(86.dp).height(344.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF040404)).padding(horizontal = 7.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.TopCenter
                             ) {
-                                PanelMiniPreview(spec.id)
+                                PanelMiniPreview(panelId = spec.id, panelApps = panelApps, weather = weather)
                             }
                             if (spec.id == "apps") {
-                                Spacer(Modifier.height(10.dp))
-                                Text("Edit", fontSize = 13.sp, color = Color(0xFF6EA1FF), fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onEditApps))
+                                Spacer(Modifier.height(8.dp))
+                                Text("തിരുത്തുക", fontSize = 12.sp, color = Color(0xFF6EA1FF), fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onEditApps))
                             }
                         }
                     }
@@ -1205,10 +1076,10 @@ private fun PanelsSelectorModal(
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = if (isMalayalam) "വേണ്ട പാനലുകൾ tick (✓) ചെയ്ത് തിരഞ്ഞെടുക്കാം. Quick panel-ൽ ഇടത്തോട്ട്/വലത്തോട്ട് swipe ചെയ്ത് മാറാം."
-                else "Check the panels you want. Swipe left/right inside the Quick Panel to switch.",
+                text = "വേണ്ട പാനലുകൾ tick (✓) ചെയ്ത് തിരഞ്ഞെടുക്കാം. Quick panel-ൽ ഇടത്തോട്ട്/വലത്തോട്ട് swipe ചെയ്ത് മാറാം.",
                 fontSize = 12.sp,
                 color = Color(0xFFA0A3A8),
+                lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
         }
@@ -1216,63 +1087,299 @@ private fun PanelsSelectorModal(
 }
 
 @Composable
-private fun PanelMiniPreview(panelId: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
-        when (panelId) {
-            "apps" -> {
-                listOf(Color(0xFFFF8F00), Color(0xFF4CAF50)).forEach { Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(it)) }
-                Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                    drawLine(Color.Gray, Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 5f), 0f))
-                }
-                listOf(Color(0xFFE53935), Color(0xFFE91E63), Color(0xFF6C4DFF), Color(0xFF9E9E9E)).forEach { Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(it)) }
+private fun PanelMiniPreview(panelId: String, panelApps: List<AppInfo>, weather: WeatherState) {
+    when (panelId) {
+        "apps" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
+            val topApps = panelApps.take(2)
+            val botApps = panelApps.drop(2).take(4)
+            (0 until 2).forEach { i ->
+                val app = topApps.getOrNull(i)
+                val bmp = remember(app?.packageName) { try { app?.icon?.toBitmap(84, 84)?.asImageBitmap() } catch (_: Exception) { null } }
+                if (bmp != null) Image(bmp, null, Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)))
+                else MiniDefaultAppIcon(i)
             }
-            "people" -> {
-                listOf(Color(0xFF4F81BD), Color(0xFFC0504D), Color(0xFF54A876), Color(0xFFD4942A), Color(0xFF8064A2), Color(0xFF607D8B)).forEach {
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(it))
+            Canvas(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(2.dp)) {
+                drawLine(Color.Gray.copy(alpha = 0.7f), Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f), 0f))
+            }
+            (0 until 4).forEach { i ->
+                val app = botApps.getOrNull(i)
+                val bmp = remember(app?.packageName) { try { app?.icon?.toBitmap(84, 84)?.asImageBitmap() } catch (_: Exception) { null } }
+                if (bmp != null) Image(bmp, null, Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)))
+                else MiniDefaultAppIcon(i + 2)
+            }
+        }
+        "people" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
+            (0 until 6).forEach { idx -> MiniAvatarPortrait(idx) }
+        }
+        "tasks" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
+            (0 until 6).forEach { idx -> MiniTaskIcon(idx) }
+        }
+        "weather" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize()) {
+            val cityLabel = weather.cityName.ifBlank { "Al Jubail" }
+            val tempLabel = if (weather.tempC == "--°" || weather.tempC.isBlank()) "23°" else weather.tempC
+            Icon(Icons.Outlined.LocationOn, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(13.dp))
+            Spacer(Modifier.height(2.dp))
+            Text(cityLabel, fontSize = 8.5.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(14.dp))
+            QuickWeatherCanvasIcon(weather.condition.ifBlank { "Partly Cloudy" })
+            Spacer(Modifier.height(4.dp))
+            Text(tempLabel, fontSize = 23.sp, color = Color.White, fontWeight = FontWeight.Light)
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.width(50.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF282A2F)))
+            Spacer(Modifier.height(5.dp))
+            Box(Modifier.width(38.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF222428)))
+            Spacer(Modifier.height(28.dp))
+            Canvas(Modifier.size(12.dp)) {
+                val p = Path().apply {
+                    moveTo(size.width / 2f, 1.dp.toPx())
+                    cubicTo(size.width * 0.95f, size.height * 0.55f, size.width * 0.85f, size.height * 0.95f, size.width / 2f, size.height * 0.95f)
+                    cubicTo(size.width * 0.15f, size.height * 0.95f, size.width * 0.05f, size.height * 0.55f, size.width / 2f, 1.dp.toPx())
+                    close()
+                }
+                drawPath(p, Color(0xFF4FB3FF))
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.width(48.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1E2126)))
+            Spacer(Modifier.height(18.dp))
+            Canvas(Modifier.size(13.dp)) {
+                drawCircle(Color(0xFFFFC107), 3.4.dp.toPx())
+                for (i in 0 until 8) {
+                    val a = i * PI / 4.0
+                    drawLine(Color(0xFFFFC107), Offset(size.width / 2f + (cos(a) * 4.7.dp.toPx()).toFloat(), size.height / 2f + (sin(a) * 4.7.dp.toPx()).toFloat()), Offset(size.width / 2f + (cos(a) * 6.dp.toPx()).toFloat(), size.height / 2f + (sin(a) * 6.dp.toPx()).toFloat()), 1.1.dp.toPx(), StrokeCap.Round)
                 }
             }
-            "tasks" -> {
-                listOf(Color(0xFF2EA396), Color(0xFFF2A900), Color(0xFF6B7CFF), Color(0xFFE53935), Color(0xFFF5C443)).forEach { dot ->
-                    Box(Modifier.size(34.dp)) {
-                        Box(Modifier.size(30.dp).align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(Color.White))
-                        Box(Modifier.size(11.dp).align(Alignment.BottomEnd).clip(CircleShape).background(dot))
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.width(48.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1E2126)))
+        }
+        "tools" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxSize().padding(vertical = 22.dp)) {
+            CompassDialGraphic(azimuthDeg = 330f, centerDir = "NW", isPreview = true)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.LocationOn, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
+                Box(Modifier.width(38.dp).height(7.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF282A2F)))
+            }
+            Box(Modifier.width(48.dp).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF2C2F35)))
+        }
+        "clipboard" -> Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))) {
+            MiniClipboardCard(0, Modifier.weight(1f).fillMaxWidth())
+            MiniClipboardCard(1, Modifier.weight(1f).fillMaxWidth())
+            MiniClipboardCard(2, Modifier.weight(1f).fillMaxWidth())
+        }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize().padding(top = 4.dp)) {
+            Text("ഇന്ന്", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            MiniReminderPreviewCard("പേപ്പർ റീസൈക്കിൾ", "വീട്ടിലെത്തുമ്പോൾ", Color(0xFF2E3136))
+            MiniReminderPreviewCard("വാതിലുകൾ അടയ്ക്കാം", "11:00 PM", Color(0xFF2E3136))
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(0xFF1E2024)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("example.com", fontSize = 6.5.sp, color = Color.White, maxLines = 1)
+                MiniPinwheelThumb(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(4.dp)))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("വരാനിരിക്കുന്നവ", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MiniReminderPreviewCard("ടീം മീറ്റിംഗ്", "6:30 AM", Color(0xFF2E3136))
+            MiniReminderPreviewCard("വീഡിയോ 6:12", "8:00 PM", Color(0xFF2E3136))
+        }
+    }
+}
+
+@Composable
+private fun CompassDialGraphic(azimuthDeg: Float, centerDir: String, isPreview: Boolean) {
+    val dialSize = if (isPreview) 76.dp else 80.dp
+    val ringOffset = if (isPreview) 22.dp else 6.dp
+    Box(modifier = Modifier.size(width = dialSize, height = if (isPreview) 146.dp else dialSize), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val ringR = (if (isPreview) 30.dp else 33.dp).toPx()
+            val arcR = (if (isPreview) 52.dp else 37.dp).toPx()
+
+            if (isPreview) {
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textAlign = Paint.Align.CENTER
+                    textSize = 6.5.sp.toPx()
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                for (deg in -60..60 step 4) {
+                    val topA = (deg - 90f) * PI / 180.0
+                    val major = deg % 20 == 0
+                    val r0 = arcR - (if (major) 7.dp else 3.5.dp).toPx()
+                    drawLine(Color.White.copy(alpha = if (major) 0.85f else 0.4f), Offset(c.x + (cos(topA) * r0).toFloat(), c.y + (sin(topA) * r0).toFloat()), Offset(c.x + (cos(topA) * arcR).toFloat(), c.y + (sin(topA) * arcR).toFloat()), (if (major) 1.2.dp else 0.8.dp).toPx())
+                    val botA = (deg + 90f) * PI / 180.0
+                    drawLine(Color.White.copy(alpha = if (major) 0.85f else 0.4f), Offset(c.x + (cos(botA) * r0).toFloat(), c.y + (sin(botA) * r0).toFloat()), Offset(c.x + (cos(botA) * arcR).toFloat(), c.y + (sin(botA) * arcR).toFloat()), (if (major) 1.2.dp else 0.8.dp).toPx())
+                }
+                val topLabels = listOf(-40 to "300", 0 to "330", 40 to "0")
+                topLabels.forEach { (off, txt) ->
+                    val a = (off - 90f) * PI / 180.0
+                    tp.color = 0xFFD8DCE2.toInt()
+                    drawContext.canvas.nativeCanvas.drawText(txt, c.x + (cos(a) * (arcR - 13.dp.toPx())).toFloat(), c.y + (sin(a) * (arcR - 13.dp.toPx())).toFloat() + 2.dp.toPx(), tp)
+                }
+                val nA = (36 - 90f) * PI / 180.0
+                tp.color = 0xFFFF5252.toInt()
+                drawContext.canvas.nativeCanvas.drawText("N", c.x + (cos(nA) * (ringR + 9.dp.toPx())).toFloat(), c.y + (sin(nA) * (ringR + 9.dp.toPx())).toFloat(), tp)
+
+                val sA = (130f) * PI / 180.0
+                tp.color = 0xFF64B5F6.toInt()
+                drawContext.canvas.nativeCanvas.drawText("S", c.x + (cos(sA) * (ringR + 10.dp.toPx())).toFloat(), c.y + (sin(sA) * (ringR + 10.dp.toPx())).toFloat(), tp)
+
+                listOf(-38 to "120", 0 to "150", 38 to "180").forEach { (off, txt) ->
+                    val a = (off + 90f) * PI / 180.0
+                    tp.color = 0xFFD8DCE2.toInt()
+                    drawContext.canvas.nativeCanvas.drawText(txt, c.x + (cos(a) * (arcR - 13.dp.toPx())).toFloat(), c.y + (sin(a) * (arcR - 13.dp.toPx())).toFloat() + 2.dp.toPx(), tp)
+                }
+            } else {
+                for (i in 0 until 24) {
+                    val ang = ((i * 15f) - azimuthDeg - 90f) * PI / 180.0
+                    val inner = if (i % 6 == 0) ringR - 8.dp.toPx() else ringR - 4.dp.toPx()
+                    drawLine(if (i == 0) Color(0xFFFF5252) else Color.White.copy(alpha = 0.5f), Offset(c.x + (cos(ang) * inner).toFloat(), c.y + (sin(ang) * inner).toFloat()), Offset(c.x + (cos(ang) * ringR).toFloat(), c.y + (sin(ang) * ringR).toFloat()), if (i == 0) 2.5.dp.toPx() else 1.dp.toPx())
+                }
+            }
+            drawCircle(Color(0xFF4F8CFF).copy(alpha = 0.22f), ringR + 2.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+            drawCircle(Color(0xFF4F8CFF), ringR, c, style = Stroke(1.8.dp.toPx()))
+            drawLine(Color(0xFF4F8CFF), Offset(c.x, c.y - ringR - 6.dp.toPx()), Offset(c.x, c.y - ringR + 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(centerDir, fontSize = if (isPreview) 8.sp else 9.sp, color = Color(0xFF8DB5FF), fontWeight = FontWeight.Bold)
+            Text("${azimuthDeg.roundToInt()}", fontSize = if (isPreview) 15.sp else 16.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun MiniDefaultAppIcon(idx: Int) {
+    val bgList = listOf(Color(0xFFFF9800), Color(0xFF2E7D32), Color(0xFFE53935), Color(0xFFE91E63), Color(0xFF5E35B1), Color(0xFF78909C))
+    val bg = bgList[idx % bgList.size]
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(bg), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(20.dp)) {
+            val w = size.width; val h = size.height
+            when (idx % 6) {
+                0 -> { drawCircle(Color.White, w * 0.28f, Offset(w * 0.5f, h * 0.42f)); drawRoundRect(Color.White, Offset(w * 0.36f, h * 0.65f), Size(w * 0.28f, h * 0.18f), CornerRadius(2.dp.toPx())) }
+                1 -> { drawCircle(Color.White, w * 0.38f, style = Stroke(2.dp.toPx())); drawLine(Color.White, Offset(w * 0.3f, h * 0.5f), Offset(w * 0.7f, h * 0.5f), 2.dp.toPx()); drawLine(Color.White, Offset(w * 0.5f, h * 0.3f), Offset(w * 0.5f, h * 0.7f), 2.dp.toPx()) }
+                2 -> { drawRoundRect(Color.White, Offset(w * 0.2f, h * 0.15f), Size(w * 0.6f, h * 0.7f), CornerRadius(2.dp.toPx())); drawLine(bg, Offset(w * 0.32f, h * 0.4f), Offset(w * 0.68f, h * 0.4f), 1.5.dp.toPx()); drawLine(bg, Offset(w * 0.32f, h * 0.6f), Offset(w * 0.62f, h * 0.6f), 1.5.dp.toPx()) }
+                3 -> { for (p in 0 until 6) rotate(p * 60f, Offset(w * 0.5f, h * 0.5f)) { drawOval(Color.White.copy(alpha = 0.9f), Offset(w * 0.38f, h * 0.12f), Size(w * 0.24f, h * 0.38f)) }; drawCircle(bg, 2.dp.toPx()) }
+                4 -> { drawCircle(Color.White, w * 0.28f); drawOval(Color.White, Offset(w * 0.08f, h * 0.38f), Size(w * 0.84f, h * 0.24f), style = Stroke(1.8.dp.toPx())) }
+                else -> { drawCircle(Color.White, w * 0.4f, style = Stroke(2.dp.toPx())); drawLine(Color.White, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.5f, h * 0.25f), 2.dp.toPx(), StrokeCap.Round); drawLine(Color.White, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.72f, h * 0.58f), 2.dp.toPx(), StrokeCap.Round) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniAvatarPortrait(idx: Int) {
+    val bgs = listOf(Color(0xFFC9D5DE), Color(0xFFD6CEC2), Color(0xFFC4B39D), Color(0xFFDFD5C8), Color(0xFFB7C4D4), Color(0xFFD3CBCD))
+    val skins = listOf(Color(0xFFE5BCA0), Color(0xFFEBC8AE), Color(0xFFC99067), Color(0xFFEBC3A4), Color(0xFFDFB291), Color(0xFFE7C2A8))
+    val hairs = listOf(Color(0xFF3A2920), Color(0xFF7B3E26), Color(0xFF2B211C), Color(0xFF4F3828), Color(0xFF6B533E), Color(0xFF4A3528))
+    val shirts = listOf(Color(0xFF2C3E50), Color(0xFF4A2535), Color(0xFF355C54), Color(0xFF5D4037), Color(0xFF455A64), Color(0xFF8E7A70))
+    val i = idx % 6
+    Canvas(Modifier.size(36.dp).clip(CircleShape).background(bgs[i])) {
+        val w = size.width; val h = size.height
+        drawOval(shirts[i], Offset(w * 0.14f, h * 0.68f), Size(w * 0.72f, h * 0.52f))
+        if (i == 0) drawLine(Color.White, Offset(w * 0.5f, h * 0.69f), Offset(w * 0.5f, h * 0.9f), 2.5.dp.toPx())
+        drawOval(hairs[i], Offset(w * 0.27f, h * 0.14f), Size(w * 0.46f, h * (if (i == 1 || i == 3) 0.55f else 0.34f)))
+        drawOval(skins[i], Offset(w * 0.33f, h * 0.24f), Size(w * 0.34f, h * 0.41f))
+        drawOval(hairs[i], Offset(w * 0.31f, h * 0.16f), Size(w * 0.38f, h * 0.18f))
+        if (i == 5) drawRoundRect(Color(0xFF7A6A62), Offset(w * 0.28f, h * 0.10f), Size(w * 0.44f, h * 0.20f), CornerRadius(7.dp.toPx()))
+        drawCircle(Color(0xFF2B211C), 1.1.dp.toPx(), Offset(w * 0.43f, h * 0.44f))
+        drawCircle(Color(0xFF2B211C), 1.1.dp.toPx(), Offset(w * 0.57f, h * 0.44f))
+        drawArc(Color(0xFF9C664A), 15f, 150f, false, Offset(w * 0.43f, h * 0.48f), Size(w * 0.14f, h * 0.08f), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun MiniTaskIcon(idx: Int) {
+    val badges = listOf(Color(0xFF2EA396), Color(0xFFF2A900), Color(0xFF6B7CFF), Color(0xFFE53935), Color(0xFFF54242), Color(0xFFD84315))
+    Box(Modifier.size(36.dp)) {
+        Box(Modifier.size(32.dp).align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(22.dp)) {
+                val w = size.width; val h = size.height
+                when (idx % 6) {
+                    0 -> {
+                        drawCircle(Color(0xFF2EA396), w * 0.36f, Offset(w * 0.45f, h * 0.45f), style = Stroke(2.dp.toPx()))
+                        drawRect(Color(0xFF2EA396), Offset(w * 0.3f, h * 0.3f), Size(w * 0.4f, h * 0.14f))
+                        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1F2A2A.toInt(); textSize = 7.sp.toPx(); textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+                        drawContext.canvas.nativeCanvas.drawText("31", w * 0.5f, h * 0.72f, tp)
+                    }
+                    1 -> {
+                        drawCircle(Color(0xFFF2A900), w * 0.38f, style = Stroke(2.2.dp.toPx()))
+                        drawLine(Color(0xFFF2A900), Offset(w * 0.5f, h * 0.5f), Offset(w * 0.5f, h * 0.28f), 2.dp.toPx(), StrokeCap.Round)
+                        drawLine(Color(0xFFF2A900), Offset(w * 0.5f, h * 0.5f), Offset(w * 0.68f, h * 0.56f), 2.dp.toPx(), StrokeCap.Round)
+                    }
+                    2 -> {
+                        drawCircle(Color(0xFF6B7CFF), w * 0.36f, Offset(w * 0.5f, h * 0.54f), style = Stroke(2.dp.toPx()))
+                        drawLine(Color(0xFF6B7CFF), Offset(w * 0.5f, h * 0.54f), Offset(w * 0.5f, h * 0.34f), 1.8.dp.toPx(), StrokeCap.Round)
+                        drawLine(Color(0xFF6B7CFF), Offset(w * 0.5f, h * 0.54f), Offset(w * 0.65f, h * 0.60f), 1.8.dp.toPx(), StrokeCap.Round)
+                    }
+                    3 -> {
+                        drawRoundRect(Color(0xFFE53935), Offset(w * 0.36f, h * 0.14f), Size(w * 0.28f, h * 0.44f), CornerRadius(4.dp.toPx()), style = Stroke(1.8.dp.toPx()))
+                        drawLine(Color(0xFFE53935), Offset(w * 0.5f, h * 0.66f), Offset(w * 0.5f, h * 0.84f), 1.8.dp.toPx(), StrokeCap.Round)
+                        drawLine(Color(0xFFE53935), Offset(w * 0.32f, h * 0.84f), Offset(w * 0.68f, h * 0.84f), 1.8.dp.toPx(), StrokeCap.Round)
+                    }
+                    4 -> {
+                        val sq = Path().apply {
+                            moveTo(w * 0.16f, h * 0.72f); lineTo(w * 0.34f, h * 0.32f)
+                            lineTo(w * 0.48f, h * 0.66f); lineTo(w * 0.66f, h * 0.36f); lineTo(w * 0.82f, h * 0.70f)
+                        }
+                        drawPath(sq, Color(0xFFE53935), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                    else -> {
+                        drawLine(Color(0xFFD84315), Offset(w * 0.5f, h * 0.22f), Offset(w * 0.5f, h * 0.78f), 2.5.dp.toPx(), StrokeCap.Round)
+                        drawLine(Color(0xFFD84315), Offset(w * 0.22f, h * 0.5f), Offset(w * 0.78f, h * 0.5f), 2.5.dp.toPx(), StrokeCap.Round)
                     }
                 }
             }
-            "weather" -> {
-                Spacer(Modifier.height(16.dp))
-                Icon(Icons.Outlined.LocationOn, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Box(Modifier.width(38.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF333333)))
-                Spacer(Modifier.height(10.dp))
-                QuickWeatherCanvasIcon("Partly Cloudy")
-                Text("23°", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Light)
-                Box(Modifier.width(44.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF333333)))
+        }
+        Box(Modifier.size(12.dp).align(Alignment.BottomEnd).clip(CircleShape).background(badges[idx % badges.size]).border(1.dp, Color.White, CircleShape))
+    }
+}
+
+@Composable
+private fun MiniClipboardCard(idx: Int, modifier: Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width; val h = size.height
+        when (idx) {
+            0 -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF0A1D29), Color(0xFF144852), Color(0xFF0D1B2A))))
+                val ribbon = Path().apply { moveTo(w * 0.05f, h * 0.42f); cubicTo(w * 0.32f, h * 0.08f, w * 0.68f, h * 0.52f, w * 0.96f, h * 0.16f); lineTo(w * 0.96f, h * 0.36f); cubicTo(w * 0.65f, h * 0.68f, w * 0.35f, h * 0.26f, w * 0.05f, h * 0.56f); close() }
+                drawPath(ribbon, Brush.horizontalGradient(listOf(Color(0xFF2EFF9F).copy(alpha = 0.62f), Color(0xFF1DE9B6).copy(alpha = 0.48f), Color(0xFF64FFDA).copy(alpha = 0.25f))))
+                val mtn = Path().apply { moveTo(0f, h * 0.72f); lineTo(w * 0.26f, h * 0.48f); lineTo(w * 0.56f, h * 0.66f); lineTo(w * 0.82f, h * 0.52f); lineTo(w, h * 0.68f); lineTo(w, h); lineTo(0f, h); close() }
+                drawPath(mtn, Color(0xFF081018))
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF26A69A).copy(alpha = 0.36f), Color(0xFF081018))), Offset(0f, h * 0.74f), Size(w, h * 0.26f))
             }
-            "tools" -> {
-                Spacer(Modifier.height(36.dp))
-                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(Color(0xFF4F8CFF), size.minDimension / 2f - 2.dp.toPx(), style = Stroke(2.dp.toPx()))
-                    }
-                    Text("330°", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+            1 -> {
+                drawRect(Brush.radialGradient(listOf(Color(0xFF294D2B), Color(0xFF102211))))
+                drawCircle(Color(0xFF3E6B38).copy(alpha = 0.5f), w * 0.28f, Offset(w * 0.82f, h * 0.78f))
+                val c = Offset(w * 0.5f, h * 0.5f)
+                for (p in 0 until 14) rotate(p * (360f / 14f), c) {
+                    drawOval(Color(0xFFF6F7F4), Offset(c.x - 4.5.dp.toPx(), c.y - 26.dp.toPx()), Size(9.dp.toPx(), 23.dp.toPx()))
                 }
-                Spacer(Modifier.height(24.dp))
-                Box(Modifier.width(38.dp).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF333333)))
-            }
-            "clipboard" -> {
-                listOf(Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFF5E35B1)).forEach {
-                    Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)).background(it.copy(alpha = 0.72f)))
-                }
+                drawCircle(Color(0xFFE6A100), 9.dp.toPx(), c)
+                drawCircle(Color(0xFFFFD54F), 6.5.dp.toPx(), Offset(c.x - 1.dp.toPx(), c.y - 1.dp.toPx()))
             }
             else -> {
-                Text("Today", fontSize = 9.sp, color = Color.White, modifier = Modifier.fillMaxWidth())
-                repeat(3) {
-                    Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF222428)))
-                }
-                Text("Upcoming", fontSize = 9.sp, color = Color.White, modifier = Modifier.fillMaxWidth())
-                repeat(2) {
-                    Box(Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF222428)))
-                }
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF9BA5F8), Color(0xFFD1A4EE), Color(0xFF1A2857))))
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF5D6CB5), Color(0xFF0B1433))), Offset(0f, h * 0.56f), Size(w, h * 0.44f))
+                val pier = Path().apply { moveTo(w * 0.14f, h); lineTo(w * 0.44f, h * 0.54f); lineTo(w * 0.54f, h * 0.54f); lineTo(w * 0.40f, h); close() }
+                drawPath(pier, Color(0xFF0E1326))
+                drawRect(Color(0xFFE6D4F8).copy(alpha = 0.35f), Offset(w * 0.54f, h * 0.58f), Size(w * 0.24f, 2.dp.toPx()))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniReminderPreviewCard(title: String, time: String, bg: Color) {
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 5.dp, vertical = 4.dp)) {
+        Text(title, fontSize = 6.3.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(time, fontSize = 5.5.sp, color = Color(0xFFB0B4BA), maxLines = 1)
+    }
+}
+
+@Composable
+private fun MiniPinwheelThumb(modifier: Modifier) {
+    Canvas(modifier = modifier) {
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF3E4EB8), Color(0xFFFFB74D))))
+        val c = Offset(size.width * 0.6f, size.height * 0.54f)
+        val cols = listOf(Color(0xFFE91E63), Color(0xFF2196F3), Color(0xFF4CAF50), Color(0xFFFFC107), Color(0xFF9C27B0), Color(0xFFFF5722))
+        cols.forEachIndexed { idx, col ->
+            rotate(idx * 60f, c) {
+                val leaf = Path().apply { moveTo(c.x, c.y); lineTo(c.x + 12.dp.toPx(), c.y - 4.dp.toPx()); lineTo(c.x + 7.dp.toPx(), c.y + 8.dp.toPx()); close() }
+                drawPath(leaf, col)
             }
         }
     }
@@ -1300,10 +1407,11 @@ private fun QuickPanelsStackIcon(color: Color) {
 private fun QuickWeatherCanvasIcon(condition: String) {
     Canvas(modifier = Modifier.size(34.dp)) {
         val cond = condition.lowercase(Locale.ROOT)
-        drawCircle(Color(0xFFFFB300), radius = 9.dp.toPx(), center = Offset(size.width * 0.48f, size.height * 0.40f))
-        if (cond.contains("cloud") || cond.contains("rain") || cond.contains("fog")) {
-            drawRoundRect(Color.White, Offset(4.dp.toPx(), 15.dp.toPx()), Size(26.dp.toPx(), 12.dp.toPx()), CornerRadius(6.dp.toPx()))
-            drawCircle(Color.White, radius = 6.dp.toPx(), center = Offset(14.dp.toPx(), 16.dp.toPx()))
+        drawCircle(Color(0xFFFFB300), radius = 9.dp.toPx(), center = Offset(size.width * 0.50f, size.height * 0.36f))
+        if (cond.contains("cloud") || cond.contains("rain") || cond.contains("fog") || cond.isBlank()) {
+            drawCircle(Color.White, radius = 7.dp.toPx(), center = Offset(13.dp.toPx(), 19.dp.toPx()))
+            drawCircle(Color.White, radius = 6.dp.toPx(), center = Offset(21.dp.toPx(), 20.dp.toPx()))
+            drawRoundRect(Color.White, Offset(6.dp.toPx(), 18.dp.toPx()), Size(22.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
         }
     }
 }
@@ -1352,12 +1460,12 @@ private fun launchQuickTask(context: Context, key: String, installedApps: List<A
                     ?: installedApps.firstOrNull { it.label.lowercase(Locale.ROOT).contains("note") }?.packageName
                 val li = pkg?.let { context.packageManager.getLaunchIntentForPackage(it) }
                 if (li != null) context.startActivity(li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                else Toast.makeText(context, "Notes app kandilla", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(context, "Notes ആപ്പ് കണ്ടില്ല", Toast.LENGTH_SHORT).show()
             }
             "contact" -> context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     } catch (_: Exception) {
-        Toast.makeText(context, "Ee action support cheyyunna app illa", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "ഈ ആക്ഷൻ ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -1369,9 +1477,7 @@ private fun toggleQuickTorch(context: Context, enable: Boolean): Boolean {
         } ?: return false
         cm.setTorchMode(camId, enable)
         true
-    } catch (_: Exception) {
-        false
-    }
+    } catch (_: Exception) { false }
 }
 
 private fun readQuickClipboardText(context: Context): String? {
@@ -1380,7 +1486,5 @@ private fun readQuickClipboardText(context: Context): String? {
         val clip = cm.primaryClip ?: return null
         if (clip.itemCount <= 0) return null
         clip.getItemAt(0).coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-        null
-    }
+    } catch (_: Exception) { null }
 }
