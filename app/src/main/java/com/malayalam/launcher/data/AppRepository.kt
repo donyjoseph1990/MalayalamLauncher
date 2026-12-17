@@ -71,6 +71,9 @@ class AppRepository(private val context: Context) {
     )
 
     private val knownMalayalamAppNames: List<KnownAppName> = listOf(
+        KnownAppName("reelshort", "റീൽഷോർട്ട്"),
+        KnownAppName("reel", "റീൽ"),
+        KnownAppName("short", "ഷോർട്ട്"),
         KnownAppName("whatsapp business", "WA ബിസിനസ്"),
         KnownAppName("wa business", "WA ബിസിനസ്"),
         KnownAppName("whatsapp", "വാട്ട്‌സ്ആപ്പ്"),
@@ -500,6 +503,95 @@ class AppRepository(private val context: Context) {
         prefs.edit().putString("recent_apps_csv", current.joinToString(",")).commit()
     }
 
+    fun getEnabledQuickPanels(): List<String> {
+        val raw = prefs.getString("quick_panel_enabled_csv", null)
+        if (raw.isNullOrBlank()) return listOf("apps")
+        val valid = setOf("apps", "people", "tasks", "weather", "tools", "clipboard", "reminders")
+        val parsed = raw.split(",").map { it.trim() }.filter { it in valid }.distinct()
+        return if (parsed.isEmpty()) listOf("apps") else parsed
+    }
+
+    fun saveEnabledQuickPanels(panelIds: List<String>) {
+        val clean = panelIds.distinct().ifEmpty { listOf("apps") }
+        prefs.edit().putString("quick_panel_enabled_csv", clean.joinToString(",")).commit()
+    }
+
+    fun getQuickPanelPeople(): List<QuickPanelPerson> {
+        val raw = prefs.getString("quick_panel_people_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(QuickPanelPerson(o.getString("id"), o.getString("name"), o.getString("phone")))
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveQuickPanelPeople(people: List<QuickPanelPerson>) {
+        val arr = JSONArray()
+        people.forEach {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("name", it.name)
+                put("phone", it.phone)
+            })
+        }
+        prefs.edit().putString("quick_panel_people_json", arr.toString()).commit()
+    }
+
+    fun getQuickPanelReminders(): List<QuickPanelReminder> {
+        val raw = prefs.getString("quick_panel_reminders_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(QuickPanelReminder(o.getString("id"), o.getString("text"), o.optString("due", "Today"), o.optBoolean("done", false)))
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveQuickPanelReminders(items: List<QuickPanelReminder>) {
+        val arr = JSONArray()
+        items.forEach {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("text", it.text)
+                put("due", it.dueLabel)
+                put("done", it.isDone)
+            })
+        }
+        prefs.edit().putString("quick_panel_reminders_json", arr.toString()).commit()
+    }
+
+    fun getQuickPanelClipboard(): List<String> {
+        val raw = prefs.getString("quick_panel_clipboard_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val t = arr.optString(i, "").trim()
+                    if (t.isNotEmpty()) add(t)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveQuickPanelClipboard(items: List<String>) {
+        val arr = JSONArray()
+        items.distinct().take(12).forEach { arr.put(it) }
+        prefs.edit().putString("quick_panel_clipboard_json", arr.toString()).commit()
+    }
+
     fun getQuickPanelPackages(installedApps: List<AppInfo>): List<String> {
         val initialized = prefs.getBoolean("quick_panel_initialized", false)
         if (!initialized && installedApps.isNotEmpty()) {
@@ -614,7 +706,8 @@ class AppRepository(private val context: Context) {
     }
 
     private fun toMalayalamLabel(english: String): String {
-        val lower = english.lowercase(Locale.ROOT).trim()
+        val trimmed = english.trim()
+        val lower = trimmed.lowercase(Locale.ROOT)
         for (item in knownMalayalamAppNames) {
             if (lower == item.en) return item.ml
         }
@@ -624,8 +717,11 @@ class AppRepository(private val context: Context) {
                 if (lower.endsWith(" " + item.en)) return item.ml
             }
         }
-        val words = lower.split(" ").filter { it.isNotBlank() }
-        return words.joinToString(" ") { transliterateWord(it) }.ifBlank { english }
+        val camelSplit = trimmed.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
+        val words = camelSplit.lowercase(Locale.ROOT).split(" ").filter { it.isNotBlank() }
+        return words.joinToString(" ") { w ->
+            knownMalayalamAppNames.firstOrNull { it.en == w }?.ml ?: transliterateWord(w)
+        }.ifBlank { trimmed }
     }
     private fun transliterateWord(word: String): String {
         for (item in knownMalayalamAppNames) {
@@ -734,6 +830,7 @@ class AppRepository(private val context: Context) {
                     v == 'i' -> { sb.append('ി'); i++ }
                     v == 'o' && v2 == 'o' -> { sb.append('ൂ'); i += 2 }
                     v == 'o' && (v2 == 'u' || v2 == 'w') -> { sb.append('ൗ'); i += 2 }
+                    v == 'o' && v2 == 'r' && (i + 2 >= w.length || w[i + 2] !in listOf('a', 'e', 'i', 'o', 'u', 'y')) -> { sb.append("ോർ"); i += 2 }
                     v == 'o' -> { sb.append('ൊ'); i++ }
                     v == 'u' -> { sb.append('ു'); i++ }
                     v == 'y' -> { sb.append('ി'); i++ }
@@ -752,3 +849,17 @@ class AppRepository(private val context: Context) {
         return sb.toString()
     }
 }
+
+
+data class QuickPanelPerson(
+    val id: String,
+    val name: String,
+    val phone: String
+)
+
+data class QuickPanelReminder(
+    val id: String,
+    val text: String,
+    val dueLabel: String,
+    val isDone: Boolean = false
+)
