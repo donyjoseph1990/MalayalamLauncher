@@ -13,6 +13,12 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.SoundEffectConstants
+import android.view.HapticFeedbackConstants
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -24,6 +30,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -35,6 +43,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -77,7 +86,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,6 +108,7 @@ import com.malayalam.launcher.ui.theme.LocalLauncherPalette
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -115,6 +127,9 @@ private val allQuickPanelSpecs = listOf(
 private val panelGlassTop = Color(0xFF525654).copy(alpha = 0.62f)
 private val panelGlassBottom = Color(0xFF313432).copy(alpha = 0.68f)
 private val panelGlassRim = Color.White.copy(alpha = 0.22f)
+private val panelEditTop = Color(0xFF202422).copy(alpha = 0.94f)
+private val panelEditBottom = Color(0xFF141715).copy(alpha = 0.96f)
+private val panelEditRim = Color.White.copy(alpha = 0.36f)
 private val panelTextWhite = Color.White.copy(alpha = 0.96f)
 private val panelTextSoft = Color.White.copy(alpha = 0.74f)
 private val panelTileBg = Color.White.copy(alpha = 0.16f)
@@ -323,30 +338,27 @@ fun QuickEdgePanelOverlay(
                 .fillMaxHeight()
         ) {
             val pillShape = RoundedCornerShape(34.dp)
+            val bgTop by animateColorAsState(if (isEditing) panelEditTop else panelGlassTop, tween(220), label = "qpTop")
+            val bgBot by animateColorAsState(if (isEditing) panelEditBottom else panelGlassBottom, tween(220), label = "qpBot")
+            val rimCol by animateColorAsState(if (isEditing) panelEditRim else panelGlassRim, tween(220), label = "qpRim")
             Box(
                 modifier = Modifier
                     .width(96.dp)
                     .fillMaxHeight()
                     .clip(pillShape)
-                    .background(Brush.verticalGradient(listOf(panelGlassTop, panelGlassBottom)))
-                    .border(0.8.dp, panelGlassRim, pillShape)
-                    .pointerInput(enabledPanels, safeIndex) {
+                    .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
+                    .border(if (isEditing) 1.dp else 0.8.dp, rimCol, pillShape)
+                    .pointerInput(isEditing) {
                         var totalDx = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDx = 0f },
                             onHorizontalDrag = { change, drag ->
-                                change.consume()
                                 totalDx += drag
                             },
                             onDragEnd = {
-                                when {
-                                    totalDx < -38f -> {
-                                        if (safeIndex > 0) activePanelIndex = safeIndex - 1
-                                        else { isEditing = false; onClose() }
-                                    }
-                                    totalDx > 38f && enabledPanels.size > 1 && safeIndex < enabledPanels.lastIndex -> {
-                                        activePanelIndex = safeIndex + 1
-                                    }
+                                if (!isEditing && totalDx < -64f) {
+                                    isEditing = false
+                                    onClose()
                                 }
                             }
                         )
@@ -382,21 +394,16 @@ fun QuickEdgePanelOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    if (enabledPanels.size > 1) {
+                    if (isEditing) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            enabledPanels.forEachIndexed { idx, _ ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (idx == safeIndex) 6.dp else 4.dp)
-                                        .clip(CircleShape)
-                                        .background(if (idx == safeIndex) panelTextWhite else Color.White.copy(alpha = 0.34f))
-                                        .clickable { activePanelIndex = idx; isEditing = false }
-                                )
-                            }
+                            Text("തിരുത്തൽ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = panelTextWhite)
                         }
                     }
 
@@ -534,6 +541,25 @@ fun QuickEdgePanelOverlay(
                                 onAddClick = { showAddReminderDialog = true }
                             )
                         }
+                    }
+
+                    if (enabledPanels.size > 1) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.20f),
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        QuickPanelTuningWheel(
+                            count = enabledPanels.size,
+                            selectedIndex = safeIndex,
+                            onSelectIndex = { newIdx ->
+                                if (newIdx != safeIndex) {
+                                    activePanelIndex = newIdx
+                                    isEditing = false
+                                }
+                            }
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(5.dp))
@@ -790,15 +816,22 @@ private fun QuickAppsBody(
                     }
                     if (isEditing) {
                         Box(
-                            modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(Color(0xFFD93025)).clickable { onRemove(app.packageName) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE53935))
+                                .border(1.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                                .clickable { onRemove(app.packageName) },
                             contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Outlined.Close, "Remove", tint = Color.White, modifier = Modifier.size(11.dp)) }
+                        ) { Icon(Icons.Outlined.Close, "Remove", tint = Color.White, modifier = Modifier.size(12.dp)) }
                     }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = app.malayalamLabel,
                     fontSize = 10.sp,
+                    fontWeight = if (isEditing) FontWeight.SemiBold else FontWeight.Normal,
                     color = panelTextWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -808,14 +841,26 @@ private fun QuickAppsBody(
                 if (isEditing) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
                         if (index > 0) {
-                            Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(panelTileBg).clickable { onMove(index, index - 1) }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.28f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.50f), CircleShape)
+                                    .clickable { onMove(index, index - 1) },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Outlined.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                         }
                         if (index < panelApps.lastIndex) {
-                            Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(panelTileBg).clickable { onMove(index, index + 1) }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.28f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.50f), CircleShape)
+                                    .clickable { onMove(index, index + 1) },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Outlined.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                         }
                     }
                 }
@@ -861,9 +906,16 @@ private fun QuickPeopleBody(
                         Text(person.name.take(1).uppercase(Locale.ROOT), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     if (isEditing) {
-                        Box(modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(Color(0xFFD93025)).clickable { onRemove(person.id) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Close, null, tint = Color.White, modifier = Modifier.size(11.dp))
-                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE53935))
+                                .border(1.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                                .clickable { onRemove(person.id) },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Outlined.Close, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
                     }
                 }
                 Spacer(Modifier.height(2.dp))
@@ -1076,7 +1128,7 @@ private fun PanelsSelectorModal(
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "വേണ്ട പാനലുകൾ tick (✓) ചെയ്ത് തിരഞ്ഞെടുക്കാം. Quick panel-ൽ ഇടത്തോട്ട്/വലത്തോട്ട് swipe ചെയ്ത് മാറാം.",
+                text = "വേണ്ട പാനലുകൾ tick (✓) ചെയ്ത് തിരഞ്ഞെടുക്കാം. താഴെയുള്ള മെറ്റൽ വീൽ തിരിച്ച് (അല്ലെങ്കിൽ ടാപ്പ് ചെയ്ത്) പാനലുകൾ വേഗം മാറാം.",
                 fontSize = 12.sp,
                 color = Color(0xFFA0A3A8),
                 lineHeight = 18.sp,
@@ -1487,4 +1539,296 @@ private fun readQuickClipboardText(context: Context): String? {
         if (clip.itemCount <= 0) return null
         clip.getItemAt(0).coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotBlank() }
     } catch (_: Exception) { null }
+}
+
+@Composable
+private fun QuickPanelTuningWheel(
+    count: Int,
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val latestIndex by rememberUpdatedState(selectedIndex)
+    var wheelPhase by remember { mutableFloatStateOf(0f) }
+
+    val soundPlayer = remember(context) { QuickGearClickPlayer(context) }
+    DisposableEffect(soundPlayer) {
+        onDispose { soundPlayer.release() }
+    }
+
+    val housingShape = RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+    val slotShape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Active category slot dots directly above the wheel
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(bottom = 4.dp)
+        ) {
+            for (idx in 0 until count) {
+                Box(
+                    modifier = Modifier
+                        .size(width = if (idx == selectedIndex) 10.dp else 4.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (idx == selectedIndex) Color.White.copy(alpha = 0.96f)
+                            else Color.White.copy(alpha = 0.34f)
+                        )
+                        .clickable {
+                            if (idx != selectedIndex) {
+                                wheelPhase += (selectedIndex - idx) * 0.55f
+                                onSelectIndex(idx)
+                                soundPlayer.play()
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        }
+                )
+            }
+        }
+
+        // Recessed brushed-metal half-cylinder gear housing matching SS 3
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(31.dp)
+                .clip(housingShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFC2C7CC),
+                            Color(0xFF7B8187),
+                            Color(0xFF4F5459),
+                            Color(0xFF949AA1)
+                        )
+                    )
+                )
+                .border(0.7.dp, Color.White.copy(alpha = 0.55f), housingShape)
+                .padding(start = 3.dp, end = 3.dp, top = 4.dp, bottom = 2.5.dp)
+                .pointerInput(count) {
+                    val detentPx = 26.dp.toPx()
+                    var dragAccum = 0f
+                    var localIdx = 0
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragAccum = 0f
+                            localIdx = latestIndex
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            wheelPhase += dragAmount * 0.048f
+                            dragAccum += dragAmount
+                            while (dragAccum <= -detentPx) {
+                                dragAccum += detentPx
+                                localIdx = (localIdx + 1) % count
+                                onSelectIndex(localIdx)
+                                soundPlayer.play()
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            while (dragAccum >= detentPx) {
+                                dragAccum -= detentPx
+                                localIdx = (localIdx - 1 + count) % count
+                                onSelectIndex(localIdx)
+                                soundPlayer.play()
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        }
+                    )
+                }
+                .pointerInput(count) {
+                    detectTapGestures { offset ->
+                        if (count <= 1) return@detectTapGestures
+                        val step = when {
+                            offset.x < size.width * 0.45f -> -1
+                            offset.x > size.width * 0.55f -> 1
+                            else -> 0
+                        }
+                        if (step != 0) {
+                            wheelPhase -= step * 0.55f
+                            val next = (latestIndex + step + count) % count
+                            onSelectIndex(next)
+                            soundPlayer.play()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                    }
+                }
+        ) {
+            // Deep recessed cavity
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(slotShape)
+                    .background(Color(0xFF14171A))
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    clipRect {
+                        val w = size.width
+                        val h = size.height
+                        val cx = w / 2f
+                        val cylRadius = w * 0.54f
+                        val stepRad = (PI / 11.0).toFloat()
+                        val modOffset = ((wheelPhase % stepRad) + stepRad) % stepRad
+
+                        // Base curved cylinder metallic gradient
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color(0xFF2B2F33),
+                                0.22f to Color(0xFFA2A9B0),
+                                0.42f to Color(0xFFF0F4F8),
+                                0.68f to Color(0xFF7D858C),
+                                1.0f to Color(0xFF202428)
+                            )
+                        )
+
+                        // Rolling 3D knurled vertical ridges
+                        for (k in -7..7) {
+                            val theta0 = k * stepRad + modOffset - stepRad * 0.5f
+                            val theta1 = theta0 + stepRad * 0.46f
+                            if (theta1 < -1.48f || theta0 > 1.48f) continue
+                            val t0 = theta0.coerceIn(-1.48f, 1.48f)
+                            val t1 = theta1.coerceIn(-1.48f, 1.48f)
+                            val x0 = cx + sin(t0.toDouble()).toFloat() * cylRadius
+                            val x1 = cx + sin(t1.toDouble()).toFloat() * cylRadius
+                            val grooveW = (x1 - x0).coerceAtLeast(1f)
+                            val facing = cos(((t0 + t1) * 0.5f).toDouble()).toFloat().coerceIn(0f, 1f)
+
+                            drawRect(
+                                color = Color(0xFF161A1D).copy(alpha = 0.76f - 0.16f * facing),
+                                topLeft = Offset(x0, 0f),
+                                size = Size(grooveW, h)
+                            )
+
+                            val t2 = (theta0 + stepRad).coerceIn(-1.48f, 1.48f)
+                            val x2 = cx + sin(t2.toDouble()).toFloat() * cylRadius
+                            val ridgeW = (x2 - x1).coerceAtLeast(0.5f)
+                            drawRect(
+                                color = Color.White.copy(alpha = 0.15f + 0.55f * facing),
+                                topLeft = Offset(x1, h * 0.16f),
+                                size = Size(ridgeW, h * 0.54f)
+                            )
+                        }
+
+                        // Curved side falloff shadows inside housing
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.72f),
+                                0.17f to Color.Black.copy(alpha = 0.18f),
+                                0.50f to Color.Transparent,
+                                0.83f to Color.Black.copy(alpha = 0.18f),
+                                1.0f to Color.Black.copy(alpha = 0.72f)
+                            )
+                        )
+
+                        // Upper & lower bezel inner occlusion shadow
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.50f),
+                                0.24f to Color.Transparent,
+                                0.78f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.58f)
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Center detent notch marker on top lip
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(width = 8.dp, height = 5.dp)
+            ) {
+                val notch = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width / 2f, size.height)
+                    close()
+                }
+                drawPath(notch, color = Color(0xFFFFD54F))
+            }
+        }
+    }
+}
+
+private class QuickGearClickPlayer(context: Context) {
+    private val sampleRate = 22050
+    private val pcmSamples: ShortArray = buildClickSamples()
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private var track: AudioTrack? = null
+
+    private fun buildClickSamples(): ShortArray {
+        val count = (sampleRate * 0.016f).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toFloat() / sampleRate.toFloat()
+            val env1 = exp((-t * 360f).toDouble()).toFloat()
+            val env2 = exp((-t * 950f).toDouble()).toFloat()
+            val metallic = sin(2.0 * PI * 1950.0 * t).toFloat() * 0.55f * env1
+            val tooth = sin(2.0 * PI * 4200.0 * t).toFloat() * 0.45f * env2
+            val body = sin(2.0 * PI * 680.0 * t).toFloat() * 0.30f * env1
+            val sample = ((metallic + tooth + body) * 0.72f).coerceIn(-1f, 1f)
+            out[i] = (sample * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    fun play() {
+        try {
+            val am = audioManager ?: return
+            if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+            if (am.getStreamVolume(AudioManager.STREAM_SYSTEM) <= 0) return
+
+            val t = track ?: createTrack()?.also { track = it }
+            if (t != null && t.state == AudioTrack.STATE_INITIALIZED) {
+                if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    t.stop()
+                }
+                t.reloadStaticData()
+                t.play()
+            } else {
+                am.playSoundEffect(SoundEffectConstants.CLICK)
+            }
+        } catch (_: Exception) {
+            try {
+                audioManager?.playSoundEffect(SoundEffectConstants.CLICK)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun createTrack(): AudioTrack? {
+        return try {
+            val at = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcmSamples.size * 2)
+                .build()
+            at.write(pcmSamples, 0, pcmSamples.size)
+            at
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun release() {
+        try {
+            track?.release()
+        } catch (_: Exception) {}
+        track = null
+    }
 }
