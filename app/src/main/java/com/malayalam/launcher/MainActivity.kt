@@ -491,6 +491,32 @@ private fun LauncherMenuAndCreatorDialog(
                 }
 
                 item {
+                    Surface(shape = RoundedCornerShape(16.dp), color = palette.background) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(text = "Seasonal Preview (Test)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                            val currentPrev = com.malayalam.launcher.ui.screens.FestivePreviewState.previewOverride
+                            com.malayalam.launcher.ui.screens.FestivePhase.entries.forEach { ph ->
+                                val selected = (ph == com.malayalam.launcher.ui.screens.FestivePhase.NONE && currentPrev == null) || currentPrev == ph
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        com.malayalam.launcher.ui.screens.FestivePreviewState.previewOverride =
+                                            if (ph == com.malayalam.launcher.ui.screens.FestivePhase.NONE) null else ph
+                                    }.padding(vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = ph.label, fontSize = 13.sp, color = palette.textPrimary, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                                        Text(text = ph.scheduleHint, fontSize = 10.sp, color = palette.textSecondary)
+                                    }
+                                    if (selected) Text("✓", color = palette.accent, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = palette.background

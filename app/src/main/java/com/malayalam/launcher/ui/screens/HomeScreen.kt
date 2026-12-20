@@ -73,7 +73,7 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onOpenLauncherMenu: () -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
     val context = LocalContext.current
 
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
@@ -107,6 +107,56 @@ fun HomeScreen(
         now.format(DateTimeFormatter.ofPattern("h:mm", Locale.ENGLISH))
     }
     val today = remember(now) { now.toLocalDate() }
+    val festivePreviewOverride = FestivePreviewState.previewOverride
+    val needsFastFestiveTick = (now.monthValue == 12 && now.dayOfMonth == 31 && now.hour == 23 && now.minute >= 54) ||
+        festivePreviewOverride == FestivePhase.FINAL_COUNTDOWN ||
+        festivePreviewOverride == FestivePhase.WELCOME_2027
+    val festiveNow by androidx.compose.runtime.produceState(initialValue = now, now, needsFastFestiveTick) {
+        value = java.time.ZonedDateTime.now()
+        while (needsFastFestiveTick) {
+            kotlinx.coroutines.delay(1_000L)
+            value = java.time.ZonedDateTime.now()
+        }
+    }
+    val activeFestivePhase = remember(festiveNow, festivePreviewOverride) {
+        festivePreviewOverride ?: resolveFestivePhase(festiveNow)
+    }
+    val isNewYearFireworks = activeFestivePhase == FestivePhase.NEW_YEAR_FIREWORKS
+    val targetFestiveYear = remember(festiveNow) { if (festiveNow.monthValue == 12) festiveNow.year + 1 else festiveNow.year }
+    val fireworksState = remember { FireworksState() }
+    var midnightFinaleKey by remember { mutableStateOf("") }
+    LaunchedEffect(activeFestivePhase, festiveNow.year, festiveNow.monthValue, festiveNow.dayOfMonth, festiveNow.hour, festiveNow.minute) {
+        if (activeFestivePhase == FestivePhase.NEW_YEAR_FIREWORKS) {
+            val isPreview = festivePreviewOverride == FestivePhase.NEW_YEAR_FIREWORKS
+            val isMidnight = festiveNow.monthValue == 1 && festiveNow.dayOfMonth == 1 && festiveNow.hour == 0 && festiveNow.minute <= 1
+            val key = if (isPreview) "preview" else if (isMidnight) "midnight_${festiveNow.year}" else ""
+            if (key.isNotEmpty() && midnightFinaleKey != key) {
+                midnightFinaleKey = key
+                fireworksState.triggerFinale()
+            }
+        }
+    }
+    val palette = remember(basePalette, isNewYearFireworks) {
+        if (isNewYearFireworks) {
+            basePalette.copy(
+                background = androidx.compose.ui.graphics.Color(0xFF0A1429),
+                heroCardSurface = androidx.compose.ui.graphics.Color(0xBA12203E),
+                heroWeatherSurface = androidx.compose.ui.graphics.Color(0x9E1B3058),
+                cardSurface = androidx.compose.ui.graphics.Color(0xB5101E38),
+                pillSurface = androidx.compose.ui.graphics.Color(0xCC21355C),
+                accent = androidx.compose.ui.graphics.Color(0xFFE9C46A),
+                accentSoft = androidx.compose.ui.graphics.Color(0x33E9C46A),
+                textPrimary = androidx.compose.ui.graphics.Color(0xFFF6F2E9),
+                textSecondary = androidx.compose.ui.graphics.Color(0xFFBBC7DC),
+                divider = androidx.compose.ui.graphics.Color(0x4DE9C46A),
+                badgeBg = androidx.compose.ui.graphics.Color(0xFFE9C46A),
+                badgeText = androidx.compose.ui.graphics.Color(0xFF0A1429)
+            )
+        } else {
+            basePalette
+        }
+    }
+    NewYearSystemBarsEffect(isDarkSky = isNewYearFireworks)
     val weekNum = remember(today) { today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) }
     val dayOfYear = remember(today) { today.dayOfYear }
     val totalDaysInYear = remember(today) { today.lengthOfYear() }
@@ -122,15 +172,31 @@ fun HomeScreen(
 
     val snowState = remember { SnowfallState() }
     val isSnowSeason = (today.monthValue == 12 && today.dayOfMonth >= 20) || (today.monthValue == 1 && today.dayOfMonth <= 5)
+    androidx.compose.runtime.CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { snowState.updateRoot(it) }
-    ) {
+    
+            .pointerInput(isNewYearFireworks) {
+                if (!isNewYearFireworks) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                        val ch = ev.changes.firstOrNull()
+                        if (ch != null && !ch.pressed && ch.previousPressed && !ch.isConsumed) {
+                            fireworksState.launchAt(ch.position.x, ch.position.y)
+                        }
+                    }
+                }
+            }) {
+        if (isNewYearFireworks) {
+            NewYearFireworksOverlay(state = fireworksState, modifier = Modifier.fillMaxSize())
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.background)
+                .background(if (isNewYearFireworks) androidx.compose.ui.graphics.Color.Transparent else palette.background)
                 .pointerInput(Unit) {
                     var totalDx = 0f
                     var totalDy = 0f
@@ -200,7 +266,8 @@ fun HomeScreen(
                         shape = RoundedCornerShape(28.dp),
                         color = palette.heroCardSurface,
                         modifier = Modifier.fillMaxWidth()
-                        .onGloballyPositioned { snowState.updateCard(0, it, 28f) }
+                        .onGloballyPositioned { snowState.updateCard(0, it, 28f) },
+                border = if (isNewYearFireworks) androidx.compose.foundation.BorderStroke(0.8.dp, androidx.compose.ui.graphics.Color(0x52E9C46A)) else null
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                             Row(
@@ -363,13 +430,31 @@ fun HomeScreen(
                         }
                     }
                     val isChristmasSeason = (today.monthValue == 12 && today.dayOfMonth >= 20) || (today.monthValue == 1 && today.dayOfMonth <= 5)
-                    if (isChristmasSeason) {
+                    if (isChristmasSeason && !isNewYearFireworks) {
                         SantaHatCardCornerOverlay(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .offset(x = (-22).dp, y = (-17).dp)
                 .onGloballyPositioned { snowState.updateHat(it) }
                         )
+                    }
+                    if (activeFestivePhase != FestivePhase.NONE) { // festivePillAttached
+                        val showHatNow = isChristmasSeason && !isNewYearFireworks
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .padding(start = if (showHatNow) 92.dp else 12.dp, end = 8.dp)
+                                .offset(y = (-17).dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            FestiveWishPill(
+                                phase = activeFestivePhase,
+                                now = festiveNow,
+                                targetYear = targetFestiveYear,
+                                isPreview = festivePreviewOverride != null
+                            )
+                        }
                     }
                 }
 
@@ -380,7 +465,8 @@ fun HomeScreen(
                     shape = RoundedCornerShape(24.dp),
                     color = palette.cardSurface,
                     modifier = Modifier.fillMaxWidth()
-                        .onGloballyPositioned { snowState.updateCard(1, it, 24f) }
+                        .onGloballyPositioned { snowState.updateCard(1, it, 24f) },
+                border = if (isNewYearFireworks) androidx.compose.foundation.BorderStroke(0.8.dp, androidx.compose.ui.graphics.Color(0x52E9C46A)) else null
                 ) {
                     Row(
                         modifier = Modifier
@@ -470,7 +556,8 @@ fun HomeScreen(
                     shape = RoundedCornerShape(24.dp),
                     color = palette.cardSurface,
                     modifier = Modifier.fillMaxWidth()
-                        .onGloballyPositioned { snowState.updateCard(2, it, 24f) }
+                        .onGloballyPositioned { snowState.updateCard(2, it, 24f) },
+                border = if (isNewYearFireworks) androidx.compose.foundation.BorderStroke(0.8.dp, androidx.compose.ui.graphics.Color(0x52E9C46A)) else null
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -633,13 +720,14 @@ fun HomeScreen(
                 }
             )
         }
-        if (isSnowSeason && !showQuickPanel) {
+        if (isSnowSeason && !showQuickPanel && !isNewYearFireworks) {
             SnowfallOverlay(
                 state = snowState,
-            hasSantaHat = isSnowSeason,
+            hasSantaHat = isSnowSeason && !isNewYearFireworks,
                 modifier = Modifier.fillMaxSize()
             )
         }
+    }
     }
     selectedHoliday?.let { entry ->
         val holiday = entry.item
