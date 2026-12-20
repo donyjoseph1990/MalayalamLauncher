@@ -368,6 +368,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .offset(x = (-22).dp, y = (-17).dp)
+                .onGloballyPositioned { snowState.updateHat(it) }
                         )
                     }
                 }
@@ -635,6 +636,7 @@ fun HomeScreen(
         if (isSnowSeason && !showQuickPanel) {
             SnowfallOverlay(
                 state = snowState,
+            hasSantaHat = isSnowSeason,
                 modifier = Modifier.fillMaxSize()
             )
         }

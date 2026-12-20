@@ -94,6 +94,7 @@ internal class CardSnowBank(
     var rect: Rect = Rect.Zero
     var cornerRadiusDp: Float = 24f
     var cornerRadiusPx: Float = 66f
+    var leftClearancePx: Float = 0f
     val bins = FloatArray(binCount)
     var avalancheCooldown: Float = 0.6f
     var dripCooldown: Float = 2.0f
@@ -118,7 +119,7 @@ internal class CardSnowBank(
 
     fun spanInset(): Float = cornerRadiusPx * 0.40f
 
-    fun usableLeft(): Float = rect.left + spanInset()
+    fun usableLeft(): Float = rect.left + max(spanInset(), leftClearancePx)
 
     fun usableRight(): Float = rect.right - spanInset()
 
@@ -159,6 +160,12 @@ class SnowfallState {
     private val rawW = FloatArray(CARD_COUNT)
     private val rawH = FloatArray(CARD_COUNT)
     private val hasRaw = BooleanArray(CARD_COUNT)
+    private var hasSantaHat = false
+    private var hasHatRaw = false
+    private var hatRawX = 0f
+    private var hatRawY = 0f
+    private var hatRawW = 0f
+    private var hatRawH = 0f
     private val rng = Random(System.nanoTime())
 
     internal val banks = Array(CARD_COUNT) { CardSnowBank(BIN_COUNT) }
@@ -205,6 +212,75 @@ class SnowfallState {
         syncCards()
     }
 
+    fun setHasSantaHat(enabled: Boolean) {
+        if (hasSantaHat != enabled) {
+            hasSantaHat = enabled
+            syncCards()
+        }
+    }
+
+    fun updateHat(coords: LayoutCoordinates) {
+        if (!coords.isAttached) return
+        val pos = coords.positionInRoot()
+        hatRawX = pos.x
+        hatRawY = pos.y
+        hatRawW = coords.size.width.toFloat()
+        hatRawH = coords.size.height.toFloat()
+        hasHatRaw = hatRawW > 20f && hatRawH > 20f
+        syncCards()
+    }
+
+    private fun effectiveHatRect(): Rect {
+        if (hasHatRaw) {
+            val l = hatRawX - rootX
+            val t = hatRawY - rootY
+            return Rect(l, t, l + hatRawW, t + hatRawH)
+        }
+        val b0 = banks[0].rect
+        if (b0.width < 40f) return Rect.Zero
+        val l = b0.left - 22f * density
+        val t = b0.top - 17f * density
+        return Rect(l, t, l + 132f * density, t + 114f * density)
+    }
+
+    internal fun hatVisibilityAlpha(x: Float, y: Float): Float {
+        if (!hasSantaHat) return 1f
+        val hRect = effectiveHatRect()
+        if (hRect.width < 20f || hRect.height < 20f) return 1f
+        val hw = hRect.width
+        val hh = hRect.height
+        val lx = x - hRect.left
+        val ly = y - hRect.top
+        val fadePx = (7f * density).coerceAtLeast(1f)
+        val pad = fadePx + 8f * density
+        if (lx < -pad || lx > hw + pad || ly < -pad || ly > hh + pad) return 1f
+
+        val d1 = ellipseMarginPx(lx, ly, hw * 0.53f, hh * 0.24f, hw * 0.36f, hh * 0.23f)
+        val d2 = ellipseMarginPx(lx, ly, hw * 0.18f, hh * 0.50f, hw * 0.145f, hh * 0.35f)
+        val d3 = segmentDistPx(lx, ly, hw * 0.22f, hh * 0.50f, hw * 0.87f, hh * 0.20f) - 14.5f * density
+        val margin = min(d1, min(d2, d3))
+        if (margin <= 0f) return 0f
+        if (margin >= fadePx) return 1f
+        val t = margin / fadePx
+        return t * t * (3f - 2f * t)
+    }
+
+    private fun ellipseMarginPx(px: Float, py: Float, cx: Float, cy: Float, rx: Float, ry: Float): Float {
+        val nx = (px - cx) / rx.coerceAtLeast(1f)
+        val ny = (py - cy) / ry.coerceAtLeast(1f)
+        return (sqrt(nx * nx + ny * ny) - 1f) * min(rx, ry)
+    }
+
+    private fun segmentDistPx(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val abx = bx - ax
+        val aby = by - ay
+        val lenSq = (abx * abx + aby * aby).coerceAtLeast(1f)
+        val t = (((px - ax) * abx + (py - ay) * aby) / lenSq).coerceIn(0f, 1f)
+        val dx = px - (ax + abx * t)
+        val dy = py - (ay + aby * t)
+        return sqrt(dx * dx + dy * dy)
+    }
+
     private fun syncCards() {
         for (i in 0 until CARD_COUNT) {
             if (!hasRaw[i]) continue
@@ -212,6 +288,13 @@ class SnowfallState {
             val t = rawTop[i] - rootY
             banks[i].rect = Rect(l, t, l + rawW[i], t + rawH[i])
             banks[i].cornerRadiusPx = banks[i].cornerRadiusDp * density
+        }
+        if (hasSantaHat && banks[0].rect.width > 60f) {
+            val hr = effectiveHatRect()
+            val rawClear = if (hr.width > 20f) (hr.right - banks[0].rect.left) - 10f * density else 100f * density
+            banks[0].leftClearancePx = rawClear.coerceIn(92f * density, banks[0].rect.width * 0.45f)
+        } else {
+            banks[0].leftClearancePx = 0f
         }
     }
 
@@ -370,7 +453,7 @@ class SnowfallState {
         val clumpCount = 2 + rng.nextInt(3)
         for (k in 0 until clumpCount) {
             val ox = (rng.nextFloat() - 0.5f) * 18f * density
-            spawnClump(ci, spawnX + ox, spawnY, (rng.nextFloat() - 0.5f) * 28f * density)
+            spawnClump(ci, spawnX + ox, spawnY, if (ci == 0 && hasSantaHat && peakIdx < 6) abs((rng.nextFloat() - 0.2f) * 22f * density) else (rng.nextFloat() - 0.5f) * 28f * density)
         }
         spawnDrip(ci, frac)
         if (rng.nextFloat() < 0.65f) {
@@ -447,7 +530,7 @@ class SnowfallState {
 
             // Edge roll-off at rounded left/right shoulders
             val edgeMax = 7.4f * density
-            if (bank.bins[0] > edgeMax) {
+            if (!(c == 0 && hasSantaHat) && bank.bins[0] > edgeMax) {
                 bank.bins[0] -= (bank.bins[0] - edgeMax) * 0.5f
                 spawnClump(c, bank.usableLeft(), bank.rect.top + 8f * density, -16f * density)
             }
@@ -549,7 +632,8 @@ class SnowfallState {
 @Composable
 fun SnowfallOverlay(
     state: SnowfallState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasSantaHat: Boolean = false
 ) {
     val density = LocalDensity.current.density
     val palette = LocalLauncherPalette.current
@@ -558,6 +642,7 @@ fun SnowfallOverlay(
         palette.background.blue * 0.114f) < 0.45f
 
     state.setDensity(density)
+    state.setHasSantaHat(hasSantaHat)
 
     LaunchedEffect(state) {
         var lastNanos = 0L
@@ -579,7 +664,10 @@ fun SnowfallOverlay(
         // Far background dust flakes
         for (i in 0 until state.flakes.size) {
             val f = state.flakes[i]
-            if (f.layer == 0) drawSoftFlake(f, isDark)
+            if (f.layer == 0) {
+                val hVis = state.hatVisibilityAlpha(f.x, f.y)
+                if (hVis > 0.02f) drawSoftFlake(f, isDark, hVis)
+            }
         }
 
         // Accumulated 3D snowcaps resting on each card top edge
@@ -596,25 +684,31 @@ fun SnowfallOverlay(
         // Midground flakes
         for (i in 0 until state.flakes.size) {
             val f = state.flakes[i]
-            if (f.layer == 1) drawSoftFlake(f, isDark)
+            if (f.layer == 1) {
+                val hVis = state.hatVisibilityAlpha(f.x, f.y)
+                if (hVis > 0.02f) drawSoftFlake(f, isDark, hVis)
+            }
         }
 
         // Overflow avalanche clumps
         for (i in 0 until state.clumps.size) {
             val cl = state.clumps[i]
+            val hVis = state.hatVisibilityAlpha(cl.x, cl.y)
+            if (hVis <= 0.02f) continue
+            val clAlpha = clAlpha * hVis
             val edgeTint = if (isDark) Color(0xFFB5CCE3) else Color(0xFFC2D5E8)
             drawCircle(
                 color = (if (isDark) Color(0xFF0A1424) else Color(0xFF28486B))
-                    .copy(alpha = 0.18f * cl.alpha),
+                    .copy(alpha = 0.18f * clAlpha),
                 radius = cl.radius * 1.05f,
                 center = Offset(cl.x + 1.0f * state.density, cl.y + 2.2f * state.density)
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = cl.alpha),
-                        Color(0xFFF0F6FC).copy(alpha = cl.alpha),
-                        edgeTint.copy(alpha = cl.alpha * 0.9f)
+                        Color.White.copy(alpha = clAlpha),
+                        Color(0xFFF0F6FC).copy(alpha = clAlpha),
+                        edgeTint.copy(alpha = clAlpha * 0.9f)
                     ),
                     center = Offset(cl.x - cl.radius * 0.25f, cl.y - cl.radius * 0.3f),
                     radius = (cl.radius * 1.25f).coerceAtLeast(1f)
@@ -628,10 +722,13 @@ fun SnowfallOverlay(
         for (i in 0 until state.flakes.size) {
             val f = state.flakes[i]
             if (f.layer == 2) {
-                if (f.isCrystal) {
-                    drawCrystalFlake(f, state.density, isDark)
-                } else {
-                    drawSoftFlake(f, isDark)
+                val hVis = state.hatVisibilityAlpha(f.x, f.y)
+                if (hVis > 0.02f) {
+                    if (f.isCrystal) {
+                        drawCrystalFlake(f, state.density, isDark, hVis)
+                    } else {
+                        drawSoftFlake(f, isDark, hVis)
+                    }
                 }
             }
         }
@@ -639,7 +736,9 @@ fun SnowfallOverlay(
         // Powder puffs when clumps break loose or hit lower cards
         for (i in 0 until state.bursts.size) {
             val p = state.bursts[i]
-            val a = (1f - p.life / p.maxLife).coerceIn(0f, 1f) * 0.85f
+            val hVis = state.hatVisibilityAlpha(p.x, p.y)
+            if (hVis <= 0.02f) continue
+            val a = (1f - p.life / p.maxLife).coerceIn(0f, 1f) * 0.85f * hVis
             drawCircle(
                 color = Color.White.copy(alpha = a),
                 radius = p.radius,
@@ -649,14 +748,15 @@ fun SnowfallOverlay(
     }
 }
 
-private fun DrawScope.drawSoftFlake(f: SnowFlake, isDark: Boolean) {
+private fun DrawScope.drawSoftFlake(f: SnowFlake, isDark: Boolean, alphaMul: Float = 1f) {
+    val baseA = baseA * alphaMul
     val haloColor = if (isDark) Color(0xFFBBD4EE) else Color(0xFF9EB9D4)
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color.White.copy(alpha = f.alpha),
-                Color(0xFFF2F7FC).copy(alpha = f.alpha * 0.72f),
-                haloColor.copy(alpha = f.alpha * 0.14f),
+                Color.White.copy(alpha = baseA),
+                Color(0xFFF2F7FC).copy(alpha = baseA * 0.72f),
+                haloColor.copy(alpha = baseA * 0.14f),
                 Color.Transparent
             ),
             center = Offset(f.x, f.y),
@@ -667,10 +767,11 @@ private fun DrawScope.drawSoftFlake(f: SnowFlake, isDark: Boolean) {
     )
 }
 
-private fun DrawScope.drawCrystalFlake(f: SnowFlake, density: Float, isDark: Boolean) {
-    val core = Color.White.copy(alpha = f.alpha)
+private fun DrawScope.drawCrystalFlake(f: SnowFlake, density: Float, isDark: Boolean, alphaMul: Float = 1f) {
+    val baseA = baseA * alphaMul
+    val core = Color.White.copy(alpha = baseA)
     val shadow = (if (isDark) Color(0xFF6B8CB0) else Color(0xFF8AA8C6))
-        .copy(alpha = f.alpha * 0.35f)
+        .copy(alpha = baseA * 0.35f)
     val strokeW = (0.75f + f.radius / (6.5f * density)).coerceIn(0.75f, 1.35f) * density
     val branchLen = f.radius * 0.38f
 
