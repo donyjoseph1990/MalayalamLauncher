@@ -103,7 +103,8 @@ internal class SparklePoint(
 )
 
 internal class CardSnowBank(
-    val binCount: Int
+    val binCount: Int,
+    val isPillBank: Boolean = false
 ) {
     var rect: Rect = Rect.Zero
     var cornerRadiusDp: Float = 24f
@@ -112,9 +113,9 @@ internal class CardSnowBank(
     val bins = FloatArray(binCount)
     var sloughCooldown: Float = 0.8f
     var meltCooldown: Float = 1.6f
-    val sparkles = Array(4) { i ->
+    val sparkles = Array(if (isPillBank) 3 else 4) { i ->
         SparklePoint(
-            xFrac = 0.14f + i * 0.24f + Random.nextFloat() * 0.08f,
+            xFrac = if (isPillBank) 0.18f + i * 0.30f else 0.14f + i * 0.24f + Random.nextFloat() * 0.08f,
             speed = 1.5f + Random.nextFloat() * 1.4f,
             phase = Random.nextFloat() * (PI * 2.0).toFloat()
         )
@@ -127,11 +128,12 @@ internal class CardSnowBank(
         val dxRight = x - (rect.right - r)
         val dx = max(dxLeft, dxRight)
         if (dx <= 0f) return 0f
-        val inside = (r * r - dx * dx).coerceAtLeast(0f)
+        val clampedDx = min(dx, r)
+        val inside = (r * r - clampedDx * clampedDx).coerceAtLeast(0f)
         return r - sqrt(inside)
     }
 
-    fun spanInset(): Float = cornerRadiusPx * 0.40f
+    fun spanInset(): Float = cornerRadiusPx * (if (isPillBank) 0.45f else 0.40f)
 
     fun usableLeft(): Float = rect.left + max(spanInset(), leftClearancePx)
 
@@ -153,7 +155,7 @@ internal class CardSnowBank(
 
 class SnowfallState {
     companion object {
-        const val CARD_COUNT = 3
+        const val CARD_COUNT = 4 // 0=Hero, 1=WorldClock, 2=Holidays, 3=FestivePillRoof
         const val BIN_COUNT = 44
         const val FLAKE_COUNT = 90
     }
@@ -170,20 +172,31 @@ class SnowfallState {
     private var initialized = false
     private var rootX = 0f
     private var rootY = 0f
-    private val rawLeft = FloatArray(CARD_COUNT)
-    private val rawTop = FloatArray(CARD_COUNT)
-    private val rawW = FloatArray(CARD_COUNT)
-    private val rawH = FloatArray(CARD_COUNT)
-    private val hasRaw = BooleanArray(CARD_COUNT)
+    private val rawLeft = FloatArray(3)
+    private val rawTop = FloatArray(3)
+    private val rawW = FloatArray(3)
+    private val rawH = FloatArray(3)
+    private val hasRaw = BooleanArray(3)
+
     private var hasSantaHat = false
     private var hasHatRaw = false
     private var hatRawX = 0f
     private var hatRawY = 0f
     private var hatRawW = 0f
     private var hatRawH = 0f
+
+    private var hasPill = false
+    private var hasPillRaw = false
+    private var pillRawX = 0f
+    private var pillRawY = 0f
+    private var pillRawW = 0f
+    private var pillRawH = 0f
+
     private val rng = Random(System.nanoTime())
 
-    internal val banks = Array(CARD_COUNT) { CardSnowBank(BIN_COUNT) }
+    internal val banks = Array(CARD_COUNT) { idx ->
+        CardSnowBank(BIN_COUNT, isPillBank = (idx == 3))
+    }
     internal val flakes = ArrayList<SnowFlake>(FLAKE_COUNT)
     internal val puffs = ArrayList<SloughPuff>(44)
     internal val streams = ArrayList<MeltStream>(28)
@@ -231,6 +244,14 @@ class SnowfallState {
         }
     }
 
+    fun setHasPill(enabled: Boolean) {
+        if (hasPill != enabled) {
+            hasPill = enabled
+            if (!enabled) hasPillRaw = false
+            syncCards()
+        }
+    }
+
     fun updateRoot(coords: LayoutCoordinates) {
         if (!coords.isAttached) return
         val pos = coords.positionInRoot()
@@ -250,8 +271,19 @@ class SnowfallState {
         syncCards()
     }
 
+    fun updatePill(coords: LayoutCoordinates) {
+        if (!coords.isAttached) return
+        val pos = coords.positionInRoot()
+        pillRawX = pos.x
+        pillRawY = pos.y
+        pillRawW = coords.size.width.toFloat()
+        pillRawH = coords.size.height.toFloat()
+        hasPillRaw = pillRawW > 24f && pillRawH > 12f
+        syncCards()
+    }
+
     fun updateCard(index: Int, coords: LayoutCoordinates, cornerRadiusDp: Float) {
-        if (index !in 0 until CARD_COUNT || !coords.isAttached) return
+        if (index !in 0..2 || !coords.isAttached) return
         val pos = coords.positionInRoot()
         rawLeft[index] = pos.x
         rawTop[index] = pos.y
@@ -275,8 +307,14 @@ class SnowfallState {
         return Rect(l, t, l + 132f * density, t + 114f * density)
     }
 
-    internal fun hatVisibilityAlpha(x: Float, y: Float): Float {
-        if (!hasSantaHat) return 1f
+    internal fun obstructionAlpha(x: Float, y: Float): Float {
+        val hatA = if (hasSantaHat) hatOnlyAlpha(x, y) else 1f
+        if (hatA <= 0.02f) return 0f
+        val pillA = if (hasPill && hasPillRaw) pillFaceAlpha(x, y) else 1f
+        return min(hatA, pillA)
+    }
+
+    private fun hatOnlyAlpha(x: Float, y: Float): Float {
         val hRect = effectiveHatRect()
         if (hRect.width < 20f || hRect.height < 20f) return 1f
         val hw = hRect.width
@@ -293,6 +331,32 @@ class SnowfallState {
         val margin = min(d1, min(d2, d3))
         if (margin <= 0f) return 0f
         if (margin >= fadePx) return 1f
+        val t = margin / fadePx
+        return t * t * (3f - 2f * t)
+    }
+
+    private fun pillFaceAlpha(x: Float, y: Float): Float {
+        val pr = banks[3].rect
+        if (pr.width < 24f || pr.height < 12f) return 1f
+        val fadePx = (4.5f * density).coerceAtLeast(1f)
+        val topClip = pr.top + 2.4f * density
+        if (y < topClip - fadePx || y > pr.bottom + fadePx || x < pr.left - fadePx || x > pr.right + fadePx) {
+            return 1f
+        }
+        val r = (pr.height * 0.5f - 1.2f * density).coerceAtLeast(2f)
+        val ax = pr.left + pr.height * 0.5f
+        val bx = pr.right - pr.height * 0.5f
+        val cy = pr.top + pr.height * 0.5f
+        val margin = segmentDistPx(x, y, min(ax, bx), cy, max(ax, bx), cy) - r
+        if (margin >= fadePx) return 1f
+        // Keep flakes visible right above the top rim so they visibly land on the pill snowcap
+        if (y < topClip) {
+            val tTop = ((topClip - y) / fadePx).coerceIn(0f, 1f)
+            val sTop = tTop * tTop * (3f - 2f * tTop)
+            val mFade = if (margin <= 0f) 0f else (margin / fadePx).let { it * it * (3f - 2f * it) }
+            return max(sTop, mFade)
+        }
+        if (margin <= 0f) return 0f
         val t = margin / fadePx
         return t * t * (3f - 2f * t)
     }
@@ -314,20 +378,35 @@ class SnowfallState {
     }
 
     private fun syncCards() {
-        for (i in 0 until CARD_COUNT) {
+        for (i in 0..2) {
             if (!hasRaw[i]) continue
             val l = rawLeft[i] - rootX
             val t = rawTop[i] - rootY
             banks[i].rect = Rect(l, t, l + rawW[i], t + rawH[i])
             banks[i].cornerRadiusPx = banks[i].cornerRadiusDp * density
         }
+        if (hasPill && hasPillRaw) {
+            val pl = pillRawX - rootX
+            val pt = pillRawY - rootY
+            banks[3].rect = Rect(pl, pt, pl + pillRawW, pt + pillRawH)
+            banks[3].cornerRadiusPx = (pillRawH * 0.5f).coerceAtLeast(8f * density)
+            banks[3].leftClearancePx = 0f
+        } else {
+            banks[3].rect = Rect.Zero
+        }
+
+        var clear0 = 0f
         if (hasSantaHat && banks[0].rect.width > 60f) {
             val hr = effectiveHatRect()
             val rawClear = if (hr.width > 20f) (hr.right - banks[0].rect.left) - 10f * density else 100f * density
-            banks[0].leftClearancePx = rawClear.coerceIn(92f * density, banks[0].rect.width * 0.45f)
-        } else {
-            banks[0].leftClearancePx = 0f
+            clear0 = rawClear.coerceIn(92f * density, banks[0].rect.width * 0.45f)
         }
+        if (hasPill && hasPillRaw && banks[0].rect.width > 60f) {
+            val pillRightLocal = (pillRawX - rootX) + pillRawW
+            val afterPill = (pillRightLocal - banks[0].rect.left) + 2f * density
+            clear0 = max(clear0, afterPill)
+        }
+        banks[0].leftClearancePx = clear0
     }
 
     private fun makeFlake(index: Int, randomY: Boolean): SnowFlake {
@@ -350,11 +429,23 @@ class SnowfallState {
             -1
         } else {
             val roll = rng.nextFloat()
-            when {
-                roll < 0.30f -> 0
-                roll < 0.58f -> 1
-                roll < 0.85f -> 2
-                else -> -1
+            val pillActive = hasPill && hasPillRaw
+            val hasCard0Space = (banks[0].usableRight() - banks[0].usableLeft()) > 18f * density
+            if (pillActive) {
+                when {
+                    roll < 0.24f -> 3
+                    roll < 0.34f && hasCard0Space -> 0
+                    roll < 0.60f -> 1
+                    roll < 0.85f -> 2
+                    else -> -1
+                }
+            } else {
+                when {
+                    roll < 0.30f -> 0
+                    roll < 0.58f -> 1
+                    roll < 0.85f -> 2
+                    else -> -1
+                }
             }
         }
         return SnowFlake(
@@ -392,15 +483,20 @@ class SnowfallState {
             val p2 = rng.nextFloat() * 6f
             for (i in 0 until BIN_COUNT) {
                 val t = i.toFloat() / (BIN_COUNT - 1)
-                val wave = 2.4f + 1.1f * sin(t * 7f + p1) + 0.55f * cos(t * 15f + p2)
-                bank.bins[i] = max(0.8f, wave) * density * bank.edgeTaperAtIndex(i)
+                val wave = if (bank.isPillBank) {
+                    1.5f + 0.65f * sin(t * 7f + p1) + 0.30f * cos(t * 15f + p2)
+                } else {
+                    2.4f + 1.1f * sin(t * 7f + p1) + 0.55f * cos(t * 15f + p2)
+                }
+                val floorDp = if (bank.isPillBank) 0.55f else 0.8f
+                bank.bins[i] = max(floorDp, wave) * density * bank.edgeTaperAtIndex(i)
             }
         }
     }
 
     private fun depositAt(bank: CardSnowBank, binF: Float, peakPx: Float) {
         val center = binF.toInt().coerceIn(0, BIN_COUNT - 1)
-        val maxCapPx = 15.0f * density
+        val maxCapPx = (if (bank.isPillBank) 8.4f else 15.0f) * density
         for (dk in -2..2) {
             val idx = center + dk
             if (idx !in 0 until BIN_COUNT) continue
@@ -444,8 +540,8 @@ class SnowfallState {
     }
 
     private fun spawnMeltStream(ci: Int, xFrac: Float) {
-        if (streams.size >= 24) return
-        val minFrac = if (ci == 0 && hasSantaHat) 0.08f else 0.06f
+        if (ci == 3 || streams.size >= 24) return
+        val minFrac = if (ci == 0 && (hasSantaHat || hasPill)) 0.08f else 0.06f
         val safeFrac = xFrac.coerceIn(minFrac, 0.94f)
         streams.add(
             MeltStream(
@@ -492,11 +588,8 @@ class SnowfallState {
         val x0 = bank.usableLeft()
         val span = (bank.usableRight() - x0).coerceAtLeast(1f)
         val frac = peakIdx.toFloat() / (BIN_COUNT - 1)
-        val spawnX = x0 + frac * span
-        val baseY = bank.rect.top + bank.cornerDip(spawnX) + 2.8f * density
-        val spawnY = baseY - bank.bins[peakIdx] * 0.45f
+        val targetFloor = (if (bank.isPillBank) 2.6f else 5.0f) * density
 
-        val targetFloor = 5.0f * density
         for (j in max(0, peakIdx - 5)..min(BIN_COUNT - 1, peakIdx + 5)) {
             val d = (abs(j - peakIdx) / 5.5f).coerceIn(0f, 1f)
             val bell = 0.5f * (1f + cos(d * PI.toFloat()))
@@ -504,10 +597,28 @@ class SnowfallState {
             bank.bins[j] -= excess * 0.54f * bell
         }
 
+        if (bank.isPillBank) {
+            // Slide excess pill-roof snow cleanly off the pill's left/right shoulders (never over text)
+            val goRight = peakIdx >= BIN_COUNT / 2
+            val edgeX = if (goRight) bank.rect.right + 2f * density else bank.rect.left - 2f * density
+            val edgeY = bank.rect.top + bank.rect.height * 0.35f
+            val puffCount = 2 + rng.nextInt(2)
+            for (k in 0 until puffCount) {
+                val baseVx = (if (goRight) 1f else -1f) * (14f + rng.nextFloat() * 18f) * density
+                spawnPuff(ci, edgeX, edgeY + k * 2f * density, baseVx, k * 0.08f)
+            }
+            spawnMist(edgeX, edgeY, (if (goRight) 12f else -12f) * density, 2f * density, 5, 18f)
+            return
+        }
+
+        val spawnX = x0 + frac * span
+        val baseY = bank.rect.top + bank.cornerDip(spawnX) + 2.8f * density
+        val spawnY = baseY - bank.bins[peakIdx] * 0.45f
+
         val puffCount = 3 + rng.nextInt(3)
         for (k in 0 until puffCount) {
             val ox = (rng.nextFloat() - 0.5f) * 20f * density
-            val baseVx = if (ci == 0 && hasSantaHat && peakIdx < 6) {
+            val baseVx = if (ci == 0 && (hasSantaHat || hasPill) && peakIdx < 6) {
                 abs((rng.nextFloat() * 18f + 6f) * density)
             } else {
                 (rng.nextFloat() - 0.5f) * 22f * density + currentWindPx * 0.25f
@@ -530,7 +641,7 @@ class SnowfallState {
         val wind = (sin(timeSec * 0.24f) * 16f + sin(timeSec * 0.61f + 1.2f) * 9f) * density
         currentWindPx = wind
 
-        // 1. Falling snowflakes & swept collision with card snowbanks
+        // 1. Falling snowflakes & swept collision with card snowbanks + pill roof
         for (i in 0 until flakes.size) {
             val f = flakes[i]
             val prevY = f.y
@@ -547,15 +658,19 @@ class SnowfallState {
             val tc = f.targetCard
             if (tc in 0 until CARD_COUNT) {
                 val bank = banks[tc]
-                if (bank.rect.width > 40f && bank.rect.height > 20f) {
+                val minH = if (bank.isPillBank) 12f else 20f
+                val minSpan = if (bank.isPillBank) 24f * density else 18f * density
+                if (bank.rect.width > 24f && bank.rect.height > minH) {
                     val x0 = bank.usableLeft()
                     val x1 = bank.usableRight()
-                    if (f.x in x0..x1 && x1 - x0 > 20f) {
+                    if (x1 - x0 > minSpan && f.x in x0..x1) {
                         val binF = ((f.x - x0) / (x1 - x0)) * (BIN_COUNT - 1)
-                        val surfY = bank.rect.top + bank.cornerDip(f.x) + 2.8f * density -
+                        val baseOff = (if (bank.isPillBank) 1.3f else 2.8f) * density
+                        val surfY = bank.rect.top + bank.cornerDip(f.x) + baseOff -
                             bank.heightAtFrac(binF)
                         if (prevY <= surfY + 5f * density && f.y >= surfY) {
-                            depositAt(bank, binF, (0.76f + f.layer * 0.40f) * density)
+                            val addScale = if (bank.isPillBank) 0.52f else 1.0f
+                            depositAt(bank, binF, (0.76f + f.layer * 0.40f) * density * addScale)
                             landed = true
                         }
                     }
@@ -567,15 +682,19 @@ class SnowfallState {
             }
         }
 
-        // 2. Card snowbank repose smoothing, melt streams & sloughing overflow
-        val maxSlope = 1.45f * density
+        // 2. Snowbank repose smoothing, melt streams & sloughing overflow
         for (c in 0 until CARD_COUNT) {
             val bank = banks[c]
-            if (bank.rect.width < 40f || bank.rect.height < 20f) continue
+            val minH = if (bank.isPillBank) 12f else 20f
+            val minSpan = if (bank.isPillBank) 24f * density else 18f * density
+            if (bank.rect.width < 24f || bank.rect.height < minH || (bank.usableRight() - bank.usableLeft()) < minSpan) {
+                continue
+            }
 
             bank.sloughCooldown = (bank.sloughCooldown - dt).coerceAtLeast(0f)
             bank.meltCooldown = (bank.meltCooldown - dt).coerceAtLeast(0f)
 
+            val maxSlope = (if (bank.isPillBank) 1.05f else 1.45f) * density
             repeat(2) {
                 for (i in 0 until BIN_COUNT - 1) {
                     val diff = bank.bins[i] - bank.bins[i + 1]
@@ -587,20 +706,25 @@ class SnowfallState {
                 }
             }
 
-            val edgeMax = 7.4f * density
-            if (!(c == 0 && hasSantaHat) && bank.bins[0] > edgeMax) {
+            val edgeMax = (if (bank.isPillBank) 4.4f else 7.4f) * density
+            if (!(c == 0 && (hasSantaHat || hasPill)) && bank.bins[0] > edgeMax) {
                 bank.bins[0] -= (bank.bins[0] - edgeMax) * 0.45f
-                spawnPuff(c, bank.usableLeft(), bank.rect.top + 8f * density, -14f * density, 0f)
+                val sx = if (bank.isPillBank) bank.rect.left - 2f * density else bank.usableLeft()
+                val sy = bank.rect.top + (if (bank.isPillBank) bank.rect.height * 0.35f else 8f * density)
+                spawnPuff(c, sx, sy, -16f * density, 0f)
             }
             if (bank.bins[BIN_COUNT - 1] > edgeMax) {
                 bank.bins[BIN_COUNT - 1] -= (bank.bins[BIN_COUNT - 1] - edgeMax) * 0.45f
-                spawnPuff(c, bank.usableRight(), bank.rect.top + 8f * density, 14f * density, 0f)
+                val sx = if (bank.isPillBank) bank.rect.right + 2f * density else bank.usableRight()
+                val sy = bank.rect.top + (if (bank.isPillBank) bank.rect.height * 0.35f else 8f * density)
+                spawnPuff(c, sx, sy, 16f * density, 0f)
             }
 
             var highestIdx = 0
             var maxRatio = 0f
+            val baseThresh = (if (bank.isPillBank) 6.6f else 10.5f) * density
             for (i in 0 until BIN_COUNT) {
-                val thresh = (10.5f * density) * (0.74f + 0.26f * bank.edgeTaperAtIndex(i))
+                val thresh = baseThresh * (0.74f + 0.26f * bank.edgeTaperAtIndex(i))
                 val ratio = bank.bins[i] / thresh
                 if (ratio > maxRatio) {
                     maxRatio = ratio
@@ -610,8 +734,8 @@ class SnowfallState {
 
             if (maxRatio >= 1.0f && bank.sloughCooldown <= 0f) {
                 triggerOverflow(c, bank, highestIdx)
-                bank.sloughCooldown = 1.05f + rng.nextFloat() * 0.70f
-            } else if (maxRatio >= 0.48f && bank.meltCooldown <= 0f) {
+                bank.sloughCooldown = (if (bank.isPillBank) 1.6f else 1.05f) + rng.nextFloat() * 0.75f
+            } else if (c != 3 && maxRatio >= 0.48f && bank.meltCooldown <= 0f) {
                 spawnMeltStream(c, highestIdx.toFloat() / (BIN_COUNT - 1))
                 bank.meltCooldown = 1.75f + rng.nextFloat() * 1.9f
             }
@@ -645,12 +769,14 @@ class SnowfallState {
             }
 
             var hitLower = false
-            for (ci in pf.sourceCard + 1 until CARD_COUNT) {
+            for (ci in 0..2) {
+                if (pf.sourceCard == 3 && ci == 0) continue
+                if (pf.sourceCard != 3 && ci <= pf.sourceCard) continue
                 val bank = banks[ci]
                 if (bank.rect.width < 40f || bank.rect.height < 20f) continue
                 val x0 = bank.usableLeft()
                 val x1 = bank.usableRight()
-                if (pf.x in x0..x1 && x1 - x0 > 20f) {
+                if (x1 - x0 > 18f * density && pf.x in x0..x1) {
                     val binF = ((pf.x - x0) / (x1 - x0)) * (BIN_COUNT - 1)
                     val surfY = bank.rect.top + bank.cornerDip(pf.x) + 2.8f * density -
                         bank.heightAtFrac(binF)
@@ -668,16 +794,20 @@ class SnowfallState {
             }
         }
 
-        // 4. Organic teardrop melt streams: stretch, pinch off, retract, and dissolve
+        // 4. Organic teardrop melt streams (cards 0..2 only, never across pill)
         for (i in streams.size - 1 downTo 0) {
             val dr = streams[i]
-            val bank = banks[dr.cardIndex]
-            if (bank.rect.width < 40f) {
+            if (dr.cardIndex !in 0..2) {
                 streams.removeAt(i)
                 continue
             }
+            val bank = banks[dr.cardIndex]
             val x0 = bank.usableLeft()
-            val span = (bank.usableRight() - x0).coerceAtLeast(1f)
+            val span = bank.usableRight() - x0
+            if (bank.rect.width < 40f || span < 18f * density) {
+                streams.removeAt(i)
+                continue
+            }
             val rootX = x0 + dr.xFrac * span
             val binF = dr.xFrac * (BIN_COUNT - 1)
             val base = bank.rect.top + bank.cornerDip(rootX) + 2.8f * density
@@ -714,12 +844,12 @@ class SnowfallState {
                         dr.dropAlpha = max(0f, dr.dropAlpha - dt * 2.2f)
                     }
 
-                    for (ci in dr.cardIndex + 1 until CARD_COUNT) {
+                    for (ci in dr.cardIndex + 1..2) {
                         val lowBank = banks[ci]
                         if (lowBank.rect.width < 40f) continue
                         val lx0 = lowBank.usableLeft()
                         val lx1 = lowBank.usableRight()
-                        if (dr.dropX in lx0..lx1 && lx1 - lx0 > 20f) {
+                        if (lx1 - lx0 > 20f && dr.dropX in lx0..lx1) {
                             val lBinF = ((dr.dropX - lx0) / (lx1 - lx0)) * (BIN_COUNT - 1)
                             val surfY = lowBank.rect.top + lowBank.cornerDip(dr.dropX) + 2.8f * density -
                                 lowBank.heightAtFrac(lBinF)
@@ -731,9 +861,7 @@ class SnowfallState {
                         }
                     }
 
-                    if (dr.dropY > screenH + 20f * density) {
-                        dr.dropAlpha = 0f
-                    }
+                    if (dr.dropY > screenH + 20f * density) dr.dropAlpha = 0f
                 }
 
                 if (dr.dropAlpha <= 0.02f && dr.retractLen <= 0.5f * density && dr.trailAlpha <= 0.02f) {
@@ -761,7 +889,8 @@ class SnowfallState {
 fun SnowfallOverlay(
     state: SnowfallState,
     modifier: Modifier = Modifier,
-    hasSantaHat: Boolean = false
+    hasSantaHat: Boolean = false,
+    hasPill: Boolean = false
 ) {
     val density = LocalDensity.current.density
     val palette = LocalLauncherPalette.current
@@ -771,6 +900,7 @@ fun SnowfallOverlay(
 
     state.setDensity(density)
     state.setHasSantaHat(hasSantaHat)
+    state.setHasPill(hasPill)
 
     LaunchedEffect(state) {
         var lastNanos = 0L
@@ -789,66 +919,60 @@ fun SnowfallOverlay(
         if (tick < 0L) return@Canvas
         state.setScreenSize(size.width, size.height)
 
-        // Far background dust flakes
         for (i in 0 until state.flakes.size) {
             val f = state.flakes[i]
             if (f.layer == 0) {
-                val hVis = state.hatVisibilityAlpha(f.x, f.y)
-                if (hVis > 0.02f) drawSoftFlake(f, isDark, state.currentWindPx, state.density, hVis)
+                val vis = state.obstructionAlpha(f.x, f.y)
+                if (vis > 0.02f) drawSoftFlake(f, isDark, state.currentWindPx, state.density, vis)
             }
         }
 
-        // Organic curved melt streams & glistening falling teardrops
         drawMeltStreams(state, isDark)
 
-        // Accumulated 3D snowcaps resting on each card top edge
         for (c in 0 until SnowfallState.CARD_COUNT) {
             val bank = state.banks[c]
-            if (bank.rect.width > 40f && bank.rect.height > 20f) {
+            val minH = if (bank.isPillBank) 12f else 20f
+            if (bank.rect.width > 24f && bank.rect.height > minH) {
                 drawSnowBank(state, bank, isDark)
             }
         }
 
-        // Midground flakes
         for (i in 0 until state.flakes.size) {
             val f = state.flakes[i]
             if (f.layer == 1) {
-                val hVis = state.hatVisibilityAlpha(f.x, f.y)
-                if (hVis > 0.02f) drawSoftFlake(f, isDark, state.currentWindPx, state.density, hVis)
+                val vis = state.obstructionAlpha(f.x, f.y)
+                if (vis > 0.02f) drawSoftFlake(f, isDark, state.currentWindPx, state.density, vis)
             }
         }
 
-        // Soft irregular cascading snow puffs
         for (i in 0 until state.puffs.size) {
             val pf = state.puffs[i]
             if (pf.delay > 0f) continue
-            val hVis = state.hatVisibilityAlpha(pf.x, pf.y)
-            if (hVis <= 0.02f) continue
-            drawSloughPuff(state, pf, isDark, hVis)
+            val vis = state.obstructionAlpha(pf.x, pf.y)
+            if (vis <= 0.02f) continue
+            drawSloughPuff(state, pf, isDark, vis)
         }
 
-        // Foreground bright flakes & delicate rotating 6-point crystals
         for (i in 0 until state.flakes.size) {
             val f = state.flakes[i]
             if (f.layer == 2) {
-                val hVis = state.hatVisibilityAlpha(f.x, f.y)
-                if (hVis > 0.02f) {
+                val vis = state.obstructionAlpha(f.x, f.y)
+                if (vis > 0.02f) {
                     if (f.isCrystal) {
-                        drawCrystalFlake(f, state.density, isDark, hVis)
+                        drawCrystalFlake(f, state.density, isDark, vis)
                     } else {
-                        drawSoftFlake(f, isDark, state.currentWindPx, state.density, hVis)
+                        drawSoftFlake(f, isDark, state.currentWindPx, state.density, vis)
                     }
                 }
             }
         }
 
-        // Fine drifting powder mist trailing plumes and splashes
         for (i in 0 until state.bursts.size) {
             val p = state.bursts[i]
-            val hVis = state.hatVisibilityAlpha(p.x, p.y)
-            if (hVis <= 0.02f) continue
+            val vis = state.obstructionAlpha(p.x, p.y)
+            if (vis <= 0.02f) continue
             val lifeRatio = (1f - p.life / p.maxLife).coerceIn(0f, 1f)
-            val a = lifeRatio * lifeRatio * 0.72f * hVis
+            val a = lifeRatio * lifeRatio * 0.72f * vis
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -944,11 +1068,7 @@ private fun DrawScope.drawCrystalFlake(
             cap = StrokeCap.Round
         )
     }
-    drawCircle(
-        color = core,
-        radius = strokeW * 0.85f,
-        center = Offset(f.x, f.y)
-    )
+    drawCircle(color = core, radius = strokeW * 0.85f, center = Offset(f.x, f.y))
 }
 
 private fun DrawScope.drawSloughPuff(
@@ -962,7 +1082,6 @@ private fun DrawScope.drawSloughPuff(
     val cosR = cos(pf.rot)
     val sinR = sin(pf.rot)
 
-    // Soft blurred shadow behind falling puff
     val canvas = drawContext.canvas
     val fw = state.scratchPaint.asFrameworkPaint()
     fw.style = android.graphics.Paint.Style.FILL
@@ -972,11 +1091,7 @@ private fun DrawScope.drawSloughPuff(
         android.graphics.Color.argb((44 * puffAlpha).toInt().coerceIn(0, 255), 26, 52, 82)
     }
     fw.maskFilter = state.puffSoftBlur
-    canvas.drawCircle(
-        Offset(pf.x + 1.0f * d, pf.y + 2.4f * d),
-        pf.radius * 1.15f,
-        state.scratchPaint
-    )
+    canvas.drawCircle(Offset(pf.x + 1.0f * d, pf.y + 2.4f * d), pf.radius * 1.15f, state.scratchPaint)
     fw.maskFilter = null
 
     val tintEdge = if (isDark) Color(0xFFAEC6DE) else Color(0xFFC2D5E8)
@@ -1013,7 +1128,8 @@ private fun DrawScope.drawSnowBank(
     val x0 = bank.usableLeft()
     val x1 = bank.usableRight()
     val span = x1 - x0
-    if (span < 20f) return
+    val minSpan = if (bank.isPillBank) 24f * d else 18f * d
+    if (span < minSpan) return
     val step = span / (n - 1)
 
     val capPath = state.scratchPath
@@ -1027,14 +1143,20 @@ private fun DrawScope.drawSnowBank(
     val xs = FloatArray(n)
     val topYs = FloatArray(n)
     val botYs = FloatArray(n)
+    val baseOff = (if (bank.isPillBank) 1.3f else 2.8f) * d
 
     for (i in 0 until n) {
         val x = x0 + i * step
         val dip = bank.cornerDip(x)
         val hVal = bank.bins[i]
-        val base = bank.rect.top + dip + 2.8f * d
-        val overhang = (hVal * 0.28f).coerceIn(0.8f * d, 4.4f * d) +
-            (sin(i * 0.85f) * 0.75f * d).coerceAtLeast(0f) * bank.edgeTaperAtIndex(i)
+        val base = bank.rect.top + dip + baseOff
+        val overhang = if (bank.isPillBank) {
+            (hVal * 0.20f).coerceIn(0.45f * d, 1.55f * d) +
+                (sin(i * 0.85f) * 0.35f * d).coerceAtLeast(0f) * bank.edgeTaperAtIndex(i)
+        } else {
+            (hVal * 0.28f).coerceIn(0.8f * d, 4.4f * d) +
+                (sin(i * 0.85f) * 0.75f * d).coerceAtLeast(0f) * bank.edgeTaperAtIndex(i)
+        }
         val ty = base - hVal
         val by = base + overhang * bank.edgeTaperAtIndex(i)
         xs[i] = x
@@ -1046,7 +1168,7 @@ private fun DrawScope.drawSnowBank(
 
     capPath.moveTo(xs[0], botYs[0])
     capPath.quadraticBezierTo(
-        xs[0] - 1.4f * d,
+        xs[0] - (if (bank.isPillBank) 0.9f else 1.4f) * d,
         (botYs[0] + topYs[0]) * 0.5f,
         xs[0] + step * 0.12f,
         topYs[0]
@@ -1066,35 +1188,37 @@ private fun DrawScope.drawSnowBank(
     }
     capPath.close()
 
-    // Two-pass ambient + tight contact shadows so snow sits realistically on the card edge
     val canvas = drawContext.canvas
     val fw = state.scratchPaint.asFrameworkPaint()
     fw.style = android.graphics.Paint.Style.FILL
 
-    fw.color = if (isDark) {
-        android.graphics.Color.argb(112, 4, 9, 20)
+    if (bank.isPillBank) {
+        // Gentle tight shadow right along top bezel of the pill — never smudges the letters
+        fw.color = android.graphics.Color.argb(72, 8, 18, 34)
+        fw.maskFilter = state.bankTightBlur
+        canvas.save()
+        canvas.translate(0f, 1.4f * d)
+        canvas.drawPath(capPath, state.scratchPaint)
+        canvas.restore()
+        fw.maskFilter = null
     } else {
-        android.graphics.Color.argb(62, 26, 54, 86)
-    }
-    fw.maskFilter = state.bankShadowBlur
-    canvas.save()
-    canvas.translate(0f, 3.2f * d)
-    canvas.drawPath(capPath, state.scratchPaint)
-    canvas.restore()
+        fw.color = if (isDark) android.graphics.Color.argb(112, 4, 9, 20) else android.graphics.Color.argb(62, 26, 54, 86)
+        fw.maskFilter = state.bankShadowBlur
+        canvas.save()
+        canvas.translate(0f, 3.2f * d)
+        canvas.drawPath(capPath, state.scratchPaint)
+        canvas.restore()
 
-    fw.color = if (isDark) {
-        android.graphics.Color.argb(90, 4, 9, 20)
-    } else {
-        android.graphics.Color.argb(42, 24, 52, 84)
+        fw.color = if (isDark) android.graphics.Color.argb(90, 4, 9, 20) else android.graphics.Color.argb(42, 24, 52, 84)
+        fw.maskFilter = state.bankTightBlur
+        canvas.save()
+        canvas.translate(0f, 1.3f * d)
+        canvas.drawPath(capPath, state.scratchPaint)
+        canvas.restore()
+        fw.maskFilter = null
     }
-    fw.maskFilter = state.bankTightBlur
-    canvas.save()
-    canvas.translate(0f, 1.3f * d)
-    canvas.drawPath(capPath, state.scratchPaint)
-    canvas.restore()
-    fw.maskFilter = null
 
-    val bottomTint = if (isDark) Color(0xFF9AB2CB) else Color(0xFFC1D4E7)
+    val bottomTint = if (bank.isPillBank) Color(0xFFD2E2F0) else if (isDark) Color(0xFF9AB2CB) else Color(0xFFC1D4E7)
     drawPath(
         path = capPath,
         brush = Brush.verticalGradient(
@@ -1107,13 +1231,13 @@ private fun DrawScope.drawSnowBank(
     drawPath(
         path = rimPath,
         color = Color.White.copy(alpha = 0.96f),
-        style = Stroke(width = 1.05f * d, cap = StrokeCap.Round)
+        style = Stroke(width = (if (bank.isPillBank) 0.9f else 1.05f) * d, cap = StrokeCap.Round)
     )
 
-    if (!isDark) {
+    if (!isDark || bank.isPillBank) {
         fw.style = android.graphics.Paint.Style.STROKE
-        fw.strokeWidth = 0.65f * d
-        fw.color = android.graphics.Color.argb(64, 128, 158, 190)
+        fw.strokeWidth = 0.6f * d
+        fw.color = if (bank.isPillBank) android.graphics.Color.argb(48, 165, 198, 224) else android.graphics.Color.argb(64, 128, 158, 190)
         canvas.drawPath(capPath, state.scratchPaint)
     }
 
@@ -1122,12 +1246,8 @@ private fun DrawScope.drawSnowBank(
         if (tw > 0.78f) {
             val idx = ((sp.xFrac * (n - 1)).toInt()).coerceIn(2, n - 3)
             val a = ((tw - 0.78f) / 0.22f).coerceIn(0f, 1f) * 0.88f
-            val r = (1.5f + a * 1.3f) * d
-            drawCircle(
-                color = Color.White.copy(alpha = a),
-                radius = r,
-                center = Offset(xs[idx], topYs[idx] + 1.4f * d)
-            )
+            val r = (1.3f + a * 1.1f) * d
+            drawCircle(color = Color.White.copy(alpha = a), radius = r, center = Offset(xs[idx], topYs[idx] + 1.2f * d))
         }
     }
 }
@@ -1139,31 +1259,27 @@ private fun DrawScope.drawMeltStreams(state: SnowfallState, isDark: Boolean) {
     val canvas = drawContext.canvas
     val fw = state.scratchPaint.asFrameworkPaint()
 
-    val shadowArgb = if (isDark) {
-        android.graphics.Color.argb(92, 4, 9, 20)
-    } else {
-        android.graphics.Color.argb(52, 22, 48, 78)
-    }
+    val shadowArgb = if (isDark) android.graphics.Color.argb(92, 4, 9, 20) else android.graphics.Color.argb(52, 22, 48, 78)
     val edgeTint = if (isDark) Color(0xFFB3CAE2) else Color(0xFFC6DAEC)
 
     for (i in 0 until state.streams.size) {
         val dr = state.streams[i]
+        if (dr.cardIndex !in 0..2) continue
         val bank = state.banks[dr.cardIndex]
-        if (bank.rect.width < 40f) continue
-
         val x0 = bank.usableLeft()
-        val span = (bank.usableRight() - x0).coerceAtLeast(1f)
+        val span = bank.usableRight() - x0
+        if (bank.rect.width < 40f || span < 18f * d) continue
+
         val rootX = x0 + dr.xFrac * span
         val binF = dr.xFrac * (SnowfallState.BIN_COUNT - 1)
         val base = bank.rect.top + bank.cornerDip(rootX) + 2.8f * d
         val overhang = (bank.heightAtFrac(binF) * 0.28f).coerceIn(0.8f * d, 4.4f * d)
         val rootY = base + overhang * 0.45f
 
-        val hVisRoot = state.hatVisibilityAlpha(rootX, rootY)
+        val visRoot = state.obstructionAlpha(rootX, rootY)
         val activeLen = if (dr.phase == 0) dr.len else dr.retractLen
 
-        // 1. Faint wet sheen trail left behind after teardrop pinches off
-        if (dr.phase == 1 && dr.trailAlpha > 0.02f && hVisRoot > 0.02f) {
+        if (dr.phase == 1 && dr.trailAlpha > 0.02f && visRoot > 0.02f) {
             val trailBot = rootY + dr.maxLen * 0.85f
             val trailSway = sin(dr.phaseSeed + dr.maxLen * 0.045f) * 1.4f * d
             streamPath.reset()
@@ -1171,47 +1287,26 @@ private fun DrawScope.drawMeltStreams(state: SnowfallState, isDark: Boolean) {
             streamPath.quadraticBezierTo(rootX + trailSway * 0.5f, (rootY + trailBot) * 0.5f, rootX + trailSway, trailBot)
             drawPath(
                 path = streamPath,
-                color = (if (isDark) Color(0xFFD6E7F6) else Color.White).copy(alpha = dr.trailAlpha * hVisRoot),
+                color = (if (isDark) Color(0xFFD6E7F6) else Color.White).copy(alpha = dr.trailAlpha * visRoot),
                 style = Stroke(width = (dr.width * 0.42f).coerceAtLeast(0.8f * d), cap = StrokeCap.Round)
             )
         }
 
-        // 2. Curved meniscus-pinned teardrop melt stream clinging to card lip
-        if (activeLen > 1.0f * d && hVisRoot > 0.02f) {
+        if (activeLen > 1.0f * d && visRoot > 0.02f) {
             val stretchP = if (dr.phase == 0) (activeLen / dr.maxLen.coerceAtLeast(1f)).coerceIn(0f, 1f) else 0.15f
             val swayOff = sin(dr.phaseSeed + activeLen * 0.045f) * 1.4f * d * stretchP
             val hx = rootX + swayOff
             val hy = rootY + activeLen
             val rootHalfW = (dr.width * (0.98f + 0.18f * (1f - stretchP))).coerceAtLeast(1.8f * d)
             val neckHalfW = (dr.width * (0.28f - 0.14f * stretchP)).coerceAtLeast(0.42f * d)
-            val headR = if (dr.phase == 0) {
-                dr.width * (0.46f + 0.24f * stretchP)
-            } else {
-                dr.width * (0.36f * (activeLen / (dr.maxLen * 0.46f + 1f)).coerceIn(0.25f, 1f))
-            }
+            val headR = if (dr.phase == 0) dr.width * (0.46f + 0.24f * stretchP) else dr.width * (0.36f * (activeLen / (dr.maxLen * 0.46f + 1f)).coerceIn(0.25f, 1f))
 
             streamPath.reset()
             streamPath.moveTo(rootX - rootHalfW, rootY - 1.1f * d)
-            streamPath.cubicTo(
-                rootX - rootHalfW * 0.52f, rootY + activeLen * 0.28f,
-                hx - neckHalfW * 1.15f, rootY + activeLen * 0.62f,
-                hx - headR * 0.90f, hy + headR * 0.05f
-            )
-            streamPath.cubicTo(
-                hx - headR * 1.04f, hy + headR * 0.88f,
-                hx - headR * 0.42f, hy + headR * 1.30f,
-                hx, hy + headR * 1.30f
-            )
-            streamPath.cubicTo(
-                hx + headR * 0.42f, hy + headR * 1.30f,
-                hx + headR * 1.04f, hy + headR * 0.88f,
-                hx + headR * 0.90f, hy + headR * 0.05f
-            )
-            streamPath.cubicTo(
-                hx + neckHalfW * 1.15f, rootY + activeLen * 0.62f,
-                rootX + rootHalfW * 0.52f, rootY + activeLen * 0.28f,
-                rootX + rootHalfW, rootY - 1.1f * d
-            )
+            streamPath.cubicTo(rootX - rootHalfW * 0.52f, rootY + activeLen * 0.28f, hx - neckHalfW * 1.15f, rootY + activeLen * 0.62f, hx - headR * 0.90f, hy + headR * 0.05f)
+            streamPath.cubicTo(hx - headR * 1.04f, hy + headR * 0.88f, hx - headR * 0.42f, hy + headR * 1.30f, hx, hy + headR * 1.30f)
+            streamPath.cubicTo(hx + headR * 0.42f, hy + headR * 1.30f, hx + headR * 1.04f, hy + headR * 0.88f, hx + headR * 0.90f, hy + headR * 0.05f)
+            streamPath.cubicTo(hx + neckHalfW * 1.15f, rootY + activeLen * 0.62f, rootX + rootHalfW * 0.52f, rootY + activeLen * 0.28f, rootX + rootHalfW, rootY - 1.1f * d)
             streamPath.close()
 
             fw.style = android.graphics.Paint.Style.FILL
@@ -1226,35 +1321,22 @@ private fun DrawScope.drawMeltStreams(state: SnowfallState, isDark: Boolean) {
             drawPath(
                 path = streamPath,
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.94f * hVisRoot),
-                        Color(0xFFEEF6FC).copy(alpha = 0.84f * hVisRoot),
-                        edgeTint.copy(alpha = 0.78f * hVisRoot)
-                    ),
+                    colors = listOf(Color.White.copy(alpha = 0.94f * visRoot), Color(0xFFEEF6FC).copy(alpha = 0.84f * visRoot), edgeTint.copy(alpha = 0.78f * visRoot)),
                     startY = rootY - 1.1f * d,
                     endY = max(rootY + 1f, hy + headR * 1.30f)
                 )
             )
 
-            // Crisp translucent left-edge specular sheen on bulging teardrop bulb
             glintPath.reset()
             glintPath.moveTo(hx - headR * 0.46f, hy - headR * 0.08f)
-            glintPath.quadraticBezierTo(
-                hx - headR * 0.56f, hy + headR * 0.52f,
-                hx - headR * 0.22f, hy + headR * 0.88f
-            )
-            drawPath(
-                path = glintPath,
-                color = Color.White.copy(alpha = 0.86f * hVisRoot),
-                style = Stroke(width = (0.75f * d).coerceAtLeast(0.7f), cap = StrokeCap.Round)
-            )
+            glintPath.quadraticBezierTo(hx - headR * 0.56f, hy + headR * 0.52f, hx - headR * 0.22f, hy + headR * 0.88f)
+            drawPath(path = glintPath, color = Color.White.copy(alpha = 0.86f * visRoot), style = Stroke(width = (0.75f * d).coerceAtLeast(0.7f), cap = StrokeCap.Round))
         }
 
-        // 3. Detached falling pear-shaped translucent slush droplet
         if (dr.phase == 1 && dr.dropAlpha > 0.02f) {
-            val hVisDrop = state.hatVisibilityAlpha(dr.dropX, dr.dropY)
-            if (hVisDrop > 0.02f) {
-                val da = dr.dropAlpha * hVisDrop
+            val visDrop = state.obstructionAlpha(dr.dropX, dr.dropY)
+            if (visDrop > 0.02f) {
+                val da = dr.dropAlpha * visDrop
                 val r = dr.dropRadius.coerceAtLeast(1.6f * d)
                 val tailStretch = (1.35f + (dr.dropVy / (160f * d)) * 0.85f).coerceIn(1.3f, 2.3f)
                 val tiltX = (-dr.dropVx * 0.015f).coerceIn(-0.45f, 0.45f) * r * tailStretch
@@ -1263,21 +1345,9 @@ private fun DrawScope.drawMeltStreams(state: SnowfallState, isDark: Boolean) {
 
                 streamPath.reset()
                 streamPath.moveTo(dx + tiltX, dy - r * tailStretch)
-                streamPath.cubicTo(
-                    dx + r * 0.32f, dy - r * 0.65f,
-                    dx + r * 1.02f, dy + r * 0.15f,
-                    dx + r * 0.86f, dy + r * 0.72f
-                )
-                streamPath.cubicTo(
-                    dx + r * 0.68f, dy + r * 1.24f,
-                    dx - r * 0.68f, dy + r * 1.24f,
-                    dx - r * 0.86f, dy + r * 0.72f
-                )
-                streamPath.cubicTo(
-                    dx - r * 1.02f, dy + r * 0.15f,
-                    dx - r * 0.32f, dy - r * 0.65f,
-                    dx + tiltX, dy - r * tailStretch
-                )
+                streamPath.cubicTo(dx + r * 0.32f, dy - r * 0.65f, dx + r * 1.02f, dy + r * 0.15f, dx + r * 0.86f, dy + r * 0.72f)
+                streamPath.cubicTo(dx + r * 0.68f, dy + r * 1.24f, dx - r * 0.68f, dy + r * 1.24f, dx - r * 0.86f, dy + r * 0.72f)
+                streamPath.cubicTo(dx - r * 1.02f, dy + r * 0.15f, dx - r * 0.32f, dy - r * 0.65f, dx + tiltX, dy - r * tailStretch)
                 streamPath.close()
 
                 fw.style = android.graphics.Paint.Style.FILL
@@ -1292,21 +1362,12 @@ private fun DrawScope.drawMeltStreams(state: SnowfallState, isDark: Boolean) {
                 drawPath(
                     path = streamPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.80f * da),
-                            Color(0xFFEAF3FB).copy(alpha = 0.76f * da),
-                            edgeTint.copy(alpha = 0.82f * da)
-                        ),
+                        colors = listOf(Color.White.copy(alpha = 0.80f * da), Color(0xFFEAF3FB).copy(alpha = 0.76f * da), edgeTint.copy(alpha = 0.82f * da)),
                         startY = dy - r * tailStretch,
                         endY = dy + r * 1.25f
                     )
                 )
-
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.90f * da),
-                    radius = (r * 0.28f).coerceAtLeast(0.7f * d),
-                    center = Offset(dx - r * 0.28f, dy + r * 0.42f)
-                )
+                drawCircle(color = Color.White.copy(alpha = 0.90f * da), radius = (r * 0.28f).coerceAtLeast(0.7f * d), center = Offset(dx - r * 0.28f, dy + r * 0.42f))
             }
         }
     }

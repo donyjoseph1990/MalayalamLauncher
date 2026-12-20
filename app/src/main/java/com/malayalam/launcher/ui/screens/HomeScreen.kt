@@ -452,7 +452,8 @@ fun HomeScreen(
                                 phase = activeFestivePhase,
                                 now = festiveNow,
                                 targetYear = targetFestiveYear,
-                                isPreview = festivePreviewOverride != null
+                                isPreview = festivePreviewOverride != null,
+                modifier = Modifier.onGloballyPositioned { snowState.updatePill(it) }
                             )
                         }
                     }
@@ -724,7 +725,8 @@ fun HomeScreen(
             SnowfallOverlay(
                 state = snowState,
             hasSantaHat = isSnowSeason && !isNewYearFireworks,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+            hasPill = activeFestivePhase != FestivePhase.NONE && !isNewYearFireworks
             )
         }
     }
