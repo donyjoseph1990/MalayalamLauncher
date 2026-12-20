@@ -367,7 +367,7 @@ fun HomeScreen(
                         SantaHatCardCornerOverlay(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .offset(x = (-14).dp, y = (-15).dp)
+                                .offset(x = (-22).dp, y = (-17).dp)
                         )
                     }
                 }
@@ -1169,16 +1169,58 @@ private fun tintDrawableToThemeColor(drawable: android.graphics.drawable.Drawabl
 }
 @Composable
 private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "santaHat")
-    val swayAngle by infiniteTransition.animateFloat(
-        initialValue = -0.9f,
-        targetValue = 0.9f,
+    val infiniteTransition = rememberInfiniteTransition(label = "santaHatV3")
+
+    // Non-harmonic layered breeze motion so the hat feels organically alive
+    val primarySway by infiniteTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400),
+            animation = tween(
+                durationMillis = 2200,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "santaSway"
+        label = "hatPrimarySway"
     )
+    val tipLag by infiniteTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 1580,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.38f, 0f, 0.22f, 1f)
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hatTipLag"
+    )
+    val pomFlutter by infiniteTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 1180,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hatPomFlutter"
+    )
+    val gustWave by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 4100,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hatGustWave"
+    )
+
     val softPaint = remember {
         androidx.compose.ui.graphics.Paint().apply {
             isAntiAlias = true
@@ -1186,30 +1228,30 @@ private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
     }
 
     androidx.compose.foundation.Canvas(
-        modifier = modifier
-            .size(width = 122.dp, height = 106.dp)
-            .graphicsLayer {
-                rotationZ = swayAngle
-                transformOrigin = TransformOrigin(0.52f, 0.36f)
-            }
+        modifier = modifier.size(width = 132.dp, height = 114.dp)
     ) {
         val w = size.width
         val h = size.height
+        val d = density
         val canvas = drawContext.canvas
+
+        val gustBoost = 0.78f + gustWave * 0.42f
+        val sCrownPx = (primarySway * 2.9f + gustWave * 0.9f) * d
+        val sMidPx = (primarySway * 4.4f + tipLag * 2.4f) * gustBoost * d
+        val sTipPx = (primarySway * 4.9f + tipLag * 3.8f) * gustBoost * d
+        val pomLagPx = (tipLag * 2.6f + pomFlutter * 1.6f) * d
+        val pomArcLiftPx = -kotlin.math.abs(sTipPx + pomLagPx) * 0.16f + (pomFlutter * 1.1f - 0.6f * gustWave) * d
+        val pomTiltRad = ((primarySway * 8f + tipLag * 7f + pomFlutter * 4f) * java.lang.Math.PI / 180.0).toFloat()
 
         fun pt(fx: Float, fy: Float) =
             androidx.compose.ui.geometry.Offset(w * fx, h * fy)
 
-        fun blurFillPath(
-            path: androidx.compose.ui.graphics.Path,
-            argb: Int,
-            blurDp: Float
-        ) {
+        fun blurFillPath(path: androidx.compose.ui.graphics.Path, argb: Int, blurDp: Float) {
             val fw = softPaint.asFrameworkPaint()
             fw.style = android.graphics.Paint.Style.FILL
             fw.color = argb
             fw.maskFilter = android.graphics.BlurMaskFilter(
-                blurDp.dp.toPx().coerceAtLeast(0.5f),
+                (blurDp * d).coerceAtLeast(0.5f),
                 android.graphics.BlurMaskFilter.Blur.NORMAL
             )
             canvas.drawPath(path, softPaint)
@@ -1224,121 +1266,140 @@ private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
         ) {
             val fw = softPaint.asFrameworkPaint()
             fw.style = android.graphics.Paint.Style.STROKE
-            fw.strokeWidth = strokeDp.dp.toPx()
+            fw.strokeWidth = strokeDp * d
             fw.strokeCap = android.graphics.Paint.Cap.ROUND
             fw.strokeJoin = android.graphics.Paint.Join.ROUND
             fw.color = argb
             fw.maskFilter = android.graphics.BlurMaskFilter(
-                blurDp.dp.toPx().coerceAtLeast(0.5f),
+                (blurDp * d).coerceAtLeast(0.5f),
                 android.graphics.BlurMaskFilter.Blur.NORMAL
             )
             canvas.drawPath(path, softPaint)
             fw.maskFilter = null
         }
 
-        fun blurCircle(
-            cx: Float,
-            cy: Float,
-            radiusDp: Float,
-            argb: Int,
-            blurDp: Float
-        ) {
+        fun blurCircle(cx: Float, cy: Float, radiusDp: Float, argb: Int, blurDp: Float) {
             val fw = softPaint.asFrameworkPaint()
             fw.style = android.graphics.Paint.Style.FILL
             fw.color = argb
             fw.maskFilter = android.graphics.BlurMaskFilter(
-                blurDp.dp.toPx().coerceAtLeast(0.5f),
+                (blurDp * d).coerceAtLeast(0.5f),
                 android.graphics.BlurMaskFilter.Blur.NORMAL
             )
             canvas.drawCircle(
                 androidx.compose.ui.geometry.Offset(cx, cy),
-                radiusDp.dp.toPx(),
+                radiusDp * d,
                 softPaint
             )
             fw.maskFilter = null
         }
 
+        // Brim stays firmly anchored over the card corner and upper-left edge of digit 4
         fun brimPt(t: Float): androidx.compose.ui.geometry.Offset {
             val u = 1f - t
-            val fx = u * u * 0.20f + 2f * u * t * 0.50f + t * t * 0.86f
-            val fy = u * u * 0.54f + 2f * u * t * 0.34f + t * t * 0.22f
+            val fx = u * u * 0.24f + 2f * u * t * 0.52f + t * t * 0.85f
+            val fy = u * u * 0.50f + 2f * u * t * 0.34f + t * t * 0.21f
             return androidx.compose.ui.geometry.Offset(w * fx, h * fy)
         }
 
         fun brimNormal(t: Float): androidx.compose.ui.geometry.Offset {
-            val tx = (2f * (1f - t) * (0.50f - 0.20f) + 2f * t * (0.86f - 0.50f)) * w
-            val ty = (2f * (1f - t) * (0.34f - 0.54f) + 2f * t * (0.22f - 0.34f)) * h
+            val tx = (2f * (1f - t) * (0.52f - 0.24f) + 2f * t * (0.85f - 0.52f)) * w
+            val ty = (2f * (1f - t) * (0.34f - 0.50f) + 2f * t * (0.21f - 0.34f)) * h
             val len = java.lang.Math.hypot(tx.toDouble(), ty.toDouble()).toFloat().coerceAtLeast(1f)
             return androidx.compose.ui.geometry.Offset(-ty / len, tx / len)
         }
 
-        val brimHalfH = 9.8.dp.toPx()
+        val brimHalfH = 10.2f * d
+        val tipBaseX = w * 0.19f + sTipPx
+        val tipBaseY = h * 0.65f + pomArcLiftPx * 0.85f
+        val pomC = androidx.compose.ui.geometry.Offset(
+            tipBaseX + pomLagPx * 0.45f,
+            tipBaseY + 7.4f * d
+        )
+        val pomR = 10.6f * d
 
-        // 1. Cast shadows on clock card and upper edge of digit
+        // 1. Two-layer contact & diffused cast shadows tracking swaying cloth
         val brimShadow = androidx.compose.ui.graphics.Path().apply {
-            val steps = 14
+            val steps = 16
             val p0 = brimPt(0f)
             val n0 = brimNormal(0f)
-            moveTo(p0.x + n0.x * (brimHalfH * 0.1f) + 2.dp.toPx(), p0.y + n0.y * (brimHalfH * 0.1f) + 5.dp.toPx())
+            moveTo(p0.x + n0.x * (brimHalfH * 0.15f) + 1.8f * d, p0.y + n0.y * (brimHalfH * 0.15f) + 3.2f * d)
             for (i in 1..steps) {
                 val t = i.toFloat() / steps
                 val p = brimPt(t)
                 val n = brimNormal(t)
-                lineTo(p.x + n.x * (brimHalfH * 0.1f) + 2.dp.toPx(), p.y + n.y * (brimHalfH * 0.1f) + 5.dp.toPx())
+                lineTo(p.x + n.x * (brimHalfH * 0.15f) + 1.8f * d, p.y + n.y * (brimHalfH * 0.15f) + 3.2f * d)
             }
             for (i in steps downTo 0) {
                 val t = i.toFloat() / steps
                 val p = brimPt(t)
                 val n = brimNormal(t)
-                lineTo(p.x + n.x * (brimHalfH * 1.18f) + 2.5.dp.toPx(), p.y + n.y * (brimHalfH * 1.18f) + 7.dp.toPx())
+                lineTo(p.x + n.x * (brimHalfH * 1.18f) + 2.4f * d, p.y + n.y * (brimHalfH * 1.18f) + 6.4f * d)
             }
             close()
         }
-        blurFillPath(brimShadow, android.graphics.Color.argb(66, 12, 28, 48), 5.5f)
-        blurFillPath(brimShadow, android.graphics.Color.argb(36, 12, 28, 48), 2.5f)
+        blurFillPath(brimShadow, android.graphics.Color.argb(68, 12, 26, 46), 6.2f)
+        blurFillPath(brimShadow, android.graphics.Color.argb(46, 10, 22, 40), 2.4f)
 
+        val shDx = 2.6f * d + kotlin.math.abs(sTipPx) * 0.16f
+        val shDy = 5.2f * d + kotlin.math.abs(sTipPx) * 0.14f
         val tailShadow = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.34f + 2.dp.toPx(), h * 0.16f + 4.dp.toPx())
+            moveTo(w * 0.44f + sCrownPx + shDx, h * 0.09f + shDy)
             cubicTo(
-                w * 0.14f + 2.dp.toPx(), h * 0.24f + 4.dp.toPx(),
-                w * 0.08f + 2.dp.toPx(), h * 0.48f + 5.dp.toPx(),
-                w * 0.12f + 2.dp.toPx(), h * 0.72f + 5.dp.toPx()
+                w * 0.21f + sMidPx * 0.7f + shDx, h * 0.10f + shDy,
+                w * 0.10f + sMidPx + shDx, h * 0.30f + shDy,
+                tipBaseX - 3.8f * d + shDx, tipBaseY + shDy
             )
-            lineTo(w * 0.22f + 2.dp.toPx(), h * 0.70f + 5.dp.toPx())
+            lineTo(tipBaseX + 4.4f * d + shDx, tipBaseY + shDy)
             cubicTo(
-                w * 0.20f + 2.dp.toPx(), h * 0.50f + 4.dp.toPx(),
-                w * 0.25f + 2.dp.toPx(), h * 0.34f + 4.dp.toPx(),
-                w * 0.40f + 2.dp.toPx(), h * 0.24f + 4.dp.toPx()
+                w * 0.21f + sMidPx * 0.85f + shDx, h * 0.38f + shDy,
+                w * 0.29f + sCrownPx * 0.6f + shDx, h * 0.25f + shDy,
+                w * 0.45f + sCrownPx * 0.55f + shDx, h * 0.21f + shDy
             )
             close()
         }
-        blurFillPath(tailShadow, android.graphics.Color.argb(58, 12, 28, 48), 4.5f)
-        blurCircle(w * 0.14f + 2.5.dp.toPx(), h * 0.79f + 4.dp.toPx(), 11.2f, android.graphics.Color.argb(64, 12, 28, 48), 4.8f)
+        blurFillPath(tailShadow, android.graphics.Color.argb(56, 12, 26, 46), 5.0f)
+        blurCircle(
+            pomC.x + shDx * 1.1f,
+            pomC.y + shDy * 1.05f,
+            11.4f + kotlin.math.abs(pomLagPx / d) * 0.25f,
+            android.graphics.Color.argb(60, 12, 26, 46),
+            5.6f
+        )
 
-        // 2. Back interior fold behind bent crown
+        // 2. Deep concave inner pocket fold behind the flopped crown
         val backFold = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.18f, h * 0.48f)
-            cubicTo(w * 0.18f, h * 0.20f, w * 0.38f, h * 0.08f, w * 0.56f, h * 0.10f)
-            lineTo(w * 0.34f, h * 0.34f)
+            moveTo(w * 0.19f, h * 0.48f)
+            cubicTo(w * 0.20f + sCrownPx * 0.35f, h * 0.19f, w * 0.38f + sCrownPx * 0.85f, h * 0.07f, w * 0.56f + sCrownPx * 0.7f, h * 0.09f)
+            lineTo(w * 0.34f + sCrownPx * 0.35f, h * 0.37f)
             close()
         }
         drawPath(
             path = backFold,
             brush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
-                    androidx.compose.ui.graphics.Color(0xFF4F050B),
-                    androidx.compose.ui.graphics.Color(0xFF7D0A14)
+                    androidx.compose.ui.graphics.Color(0xFF3A0206),
+                    androidx.compose.ui.graphics.Color(0xFF6B0710),
+                    androidx.compose.ui.graphics.Color(0xFF470308)
                 ),
                 start = pt(0.24f, 0.16f),
-                end = pt(0.42f, 0.38f)
+                end = pt(0.45f, 0.38f)
             )
         )
 
-        // 3. Main slumped crimson velvet dome
+        // 3. Main slumped crimson velvet dome with dynamic light sheen
         val crownPath = androidx.compose.ui.graphics.Path().apply {
             moveTo(w * 0.21f, h * 0.48f)
-            cubicTo(w * 0.24f, h * 0.14f, w * 0.48f, h * 0.02f, w * 0.72f, h * 0.09f)
-            cubicTo(w * 0.80f, h * 0.11f, w * 0.84f, h * 0.15f, w * 0.86f, h * 0.18f)
+            cubicTo(
+                w * 0.23f + sCrownPx * 0.45f, h * 0.15f,
+                w * 0.46f + sCrownPx, h * 0.04f,
+                w * 0.72f + sCrownPx * 0.55f, h * 0.10f
+            )
+            cubicTo(
+                w * 0.80f + sCrownPx * 0.25f, h * 0.12f,
+                w * 0.84f, h * 0.16f,
+                w * 0.85f, h * 0.20f
+            )
             lineTo(w * 0.22f, h * 0.50f)
             close()
         }
@@ -1346,108 +1407,166 @@ private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
             path = crownPath,
             brush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
-                    androidx.compose.ui.graphics.Color(0xFFF03A39),
-                    androidx.compose.ui.graphics.Color(0xFFD11F26),
-                    androidx.compose.ui.graphics.Color(0xFFA01119),
-                    androidx.compose.ui.graphics.Color(0xFF63070E)
+                    androidx.compose.ui.graphics.Color(0xFFFF4D48),
+                    androidx.compose.ui.graphics.Color(0xFFDB2127),
+                    androidx.compose.ui.graphics.Color(0xFFA70F18),
+                    androidx.compose.ui.graphics.Color(0xFF5D050C)
                 ),
-                start = pt(0.36f, 0.06f),
-                end = pt(0.76f, 0.34f)
+                start = androidx.compose.ui.geometry.Offset(w * 0.34f + sCrownPx * 1.1f, h * 0.06f),
+                end = pt(0.79f, 0.34f)
             )
         )
 
+        // Grazing velvet rim light & shifting highlight sheen
+        val sheenShift = sCrownPx * 0.75f
         val sheenPath = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.30f, h * 0.28f)
-            cubicTo(w * 0.38f, h * 0.10f, w * 0.56f, h * 0.07f, w * 0.70f, h * 0.12f)
+            moveTo(w * 0.28f + sheenShift * 0.5f, h * 0.30f)
+            cubicTo(
+                w * 0.37f + sheenShift, h * 0.11f,
+                w * 0.55f + sheenShift * 0.8f, h * 0.08f,
+                w * 0.71f + sheenShift * 0.4f, h * 0.13f
+            )
         }
-        blurStrokePath(sheenPath, android.graphics.Color.argb(92, 255, 130, 120), 6.5f, 4.5f)
-        blurStrokePath(sheenPath, android.graphics.Color.argb(58, 255, 200, 194), 2.2f, 2.2f)
+        blurStrokePath(sheenPath, android.graphics.Color.argb(104, 255, 138, 128), 7.2f, 4.8f)
+        blurStrokePath(sheenPath, android.graphics.Color.argb(72, 255, 214, 206), 2.4f, 2.2f)
 
+        // Gather folds & soft cloth creases converging toward brim
         val fold1 = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.32f, h * 0.19f)
-            cubicTo(w * 0.42f, h * 0.22f, w * 0.54f, h * 0.22f, w * 0.64f, h * 0.27f)
+            moveTo(w * 0.31f + sCrownPx * 0.5f, h * 0.18f)
+            cubicTo(w * 0.42f + sCrownPx * 0.55f, h * 0.22f, w * 0.54f + sCrownPx * 0.35f, h * 0.23f, w * 0.65f, h * 0.27f)
         }
-        blurStrokePath(fold1, android.graphics.Color.argb(122, 62, 3, 8), 3.4f, 2.6f)
+        blurStrokePath(fold1, android.graphics.Color.argb(138, 52, 2, 7), 3.6f, 2.5f)
+
         val ridge1 = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.34f, h * 0.23f)
-            cubicTo(w * 0.44f, h * 0.26f, w * 0.55f, h * 0.25f, w * 0.66f, h * 0.29f)
+            moveTo(w * 0.33f + sCrownPx * 0.5f, h * 0.23f)
+            cubicTo(w * 0.44f + sCrownPx * 0.5f, h * 0.26f, w * 0.56f + sCrownPx * 0.3f, h * 0.26f, w * 0.67f, h * 0.29f)
         }
-        blurStrokePath(ridge1, android.graphics.Color.argb(66, 255, 118, 108), 2.8f, 2.2f)
+        blurStrokePath(ridge1, android.graphics.Color.argb(80, 255, 122, 112), 2.9f, 2.2f)
 
         val fold2 = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.45f, h * 0.12f)
-            cubicTo(w * 0.56f, h * 0.15f, w * 0.66f, h * 0.17f, w * 0.77f, h * 0.21f)
+            moveTo(w * 0.46f + sCrownPx * 0.6f, h * 0.12f)
+            cubicTo(w * 0.58f + sCrownPx * 0.4f, h * 0.16f, w * 0.68f + sCrownPx * 0.2f, h * 0.18f, w * 0.78f, h * 0.21f)
         }
-        blurStrokePath(fold2, android.graphics.Color.argb(104, 68, 4, 10), 2.8f, 2.4f)
+        blurStrokePath(fold2, android.graphics.Color.argb(114, 58, 3, 8), 3.0f, 2.3f)
 
-        for (i in 0..22) {
-            val f = i / 22f
-            val sx = w * (0.28f + f * 0.48f)
-            val sy = h * (0.36f - f * 0.22f)
+        // Subtle vertical gather pleats right above fur cuff
+        for (i in 0..4) {
+            val f = 0.24f + i * 0.13f
+            val px = w * f
+            val py = h * (0.44f - i * 0.055f)
+            val pleat = androidx.compose.ui.graphics.Path().apply {
+                moveTo(px + sCrownPx * 0.15f, py - 9.5f * d)
+                lineTo(px, py)
+            }
+            blurStrokePath(pleat, android.graphics.Color.argb(82, 54, 3, 8), 2.0f, 1.8f)
+        }
+
+        // Subtle curved velvet nap texture strokes
+        for (i in 0..30) {
+            val f = i / 30f
+            val sx = w * (0.26f + f * 0.52f) + sCrownPx * 0.25f
+            val sy = h * (0.37f - f * 0.21f)
+            val swayWave = java.lang.Math.sin((i * 1.9 + gustWave * 1.2)).toFloat() * 1.4f * d
             drawLine(
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (i % 3 == 0) 0.06f else 0.03f),
+                color = if (i % 2 == 0) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.048f)
+                else androidx.compose.ui.graphics.Color(0xFF330004).copy(alpha = 0.06f),
                 start = androidx.compose.ui.geometry.Offset(sx, sy),
-                end = androidx.compose.ui.geometry.Offset(sx + 6.dp.toPx(), sy - 7.dp.toPx()),
-                strokeWidth = 0.6.dp.toPx()
+                end = androidx.compose.ui.geometry.Offset(sx + 6.5f * d + swayWave, sy - 7.5f * d),
+                strokeWidth = 0.65f * d
             )
         }
 
-        // 4. Drooping plush velvet tail
+        // 4. Drooping plush velvet tail swaying with secondary lag
         val tailPath = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.42f, h * 0.08f)
-            cubicTo(w * 0.16f, h * 0.12f, w * 0.05f, h * 0.36f, w * 0.08f, h * 0.68f)
-            lineTo(w * 0.18f, h * 0.67f)
-            cubicTo(w * 0.16f, h * 0.44f, w * 0.22f, h * 0.25f, w * 0.44f, h * 0.18f)
+            moveTo(w * 0.45f + sCrownPx, h * 0.08f)
+            cubicTo(
+                w * 0.21f + sMidPx * 0.72f, h * 0.09f,
+                w * 0.09f + sMidPx, h * 0.30f,
+                tipBaseX - 3.8f * d, tipBaseY
+            )
+            lineTo(tipBaseX + 4.4f * d, tipBaseY)
+            cubicTo(
+                w * 0.21f + sMidPx * 0.85f, h * 0.38f,
+                w * 0.28f + sCrownPx * 0.6f, h * 0.24f,
+                w * 0.44f + sCrownPx * 0.55f, h * 0.20f
+            )
             close()
         }
         drawPath(
             path = tailPath,
             brush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
-                    androidx.compose.ui.graphics.Color(0xFFEA3635),
-                    androidx.compose.ui.graphics.Color(0xFFC21922),
-                    androidx.compose.ui.graphics.Color(0xFF7B0912),
-                    androidx.compose.ui.graphics.Color(0xFF4D040A)
+                    androidx.compose.ui.graphics.Color(0xFFF6433E),
+                    androidx.compose.ui.graphics.Color(0xFFCC1B23),
+                    androidx.compose.ui.graphics.Color(0xFF7D0912),
+                    androidx.compose.ui.graphics.Color(0xFF430207)
                 ),
-                start = pt(0.11f, 0.16f),
-                end = pt(0.24f, 0.64f)
+                start = androidx.compose.ui.geometry.Offset(w * 0.14f + sMidPx, h * 0.16f),
+                end = androidx.compose.ui.geometry.Offset(tipBaseX + 5f * d, tipBaseY - 2f * d)
             )
         )
+
         val tailHighlight = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.34f, h * 0.13f)
-            cubicTo(w * 0.17f, h * 0.20f, w * 0.10f, h * 0.40f, w * 0.11f, h * 0.60f)
+            moveTo(w * 0.35f + sCrownPx * 0.8f, h * 0.12f)
+            cubicTo(
+                w * 0.18f + sMidPx * 0.8f, h * 0.19f,
+                w * 0.13f + sMidPx * 0.95f, h * 0.39f,
+                tipBaseX - 1.6f * d, tipBaseY - 4f * d
+            )
         }
-        blurStrokePath(tailHighlight, android.graphics.Color.argb(82, 255, 134, 126), 3.4f, 2.4f)
+        blurStrokePath(tailHighlight, android.graphics.Color.argb(98, 255, 148, 138), 3.6f, 2.3f)
 
         val tailCrease = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.38f, h * 0.13f)
-            cubicTo(w * 0.26f, h * 0.20f, w * 0.20f, h * 0.32f, w * 0.19f, h * 0.45f)
+            moveTo(w * 0.40f + sCrownPx * 0.65f, h * 0.13f)
+            cubicTo(
+                w * 0.27f + sMidPx * 0.55f, h * 0.21f,
+                w * 0.22f + sMidPx * 0.72f, h * 0.33f,
+                tipBaseX + 2.2f * d, tipBaseY - 8f * d
+            )
         }
-        blurStrokePath(tailCrease, android.graphics.Color.argb(110, 56, 3, 8), 3.0f, 2.2f)
+        blurStrokePath(tailCrease, android.graphics.Color.argb(122, 48, 2, 7), 3.2f, 2.3f)
 
-        // 5. Ambient occlusion seam where velvet meets faux-fur
+        // Subtle delicate frost specks resting on velvet crest
+        val frostSpecs = listOf(
+            Triple(0.37f, 0.13f, 1.15f),
+            Triple(0.51f, 0.09f, 1.35f),
+            Triple(0.61f, 0.12f, 1.0f),
+            Triple(0.45f, 0.18f, 0.95f),
+            Triple(0.70f, 0.16f, 1.1f)
+        )
+        for ((idx, spec) in frostSpecs.withIndex()) {
+            val (fx, fy, rDp) = spec
+            val glint = 0.42f + 0.42f * kotlin.math.abs(java.lang.Math.sin(gustWave * 3.1 + idx * 1.4).toFloat())
+            drawCircle(
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = glint),
+                radius = rDp * d,
+                center = androidx.compose.ui.geometry.Offset(w * fx + sCrownPx * 0.55f, h * fy)
+            )
+        }
+
+        // 5. Ambient occlusion seam where velvet tucks behind faux-fur cuff
         val seamAo = androidx.compose.ui.graphics.Path().apply {
-            val steps = 14
-            for (i in 0..steps) {
-                val t = i.toFloat() / steps
-                val p = brimPt(t)
-                val n = brimNormal(t)
-                val ox = p.x - n.x * (brimHalfH * 0.92f)
-                val oy = p.y - n.y * (brimHalfH * 0.92f)
-                if (i == 0) moveTo(ox, oy) else lineTo(ox, oy)
-            }
-        }
-        blurStrokePath(seamAo, android.graphics.Color.argb(118, 52, 4, 9), 5.2f, 2.8f)
-
-        // 6. Plush contoured faux-fur brim base
-        val brimRibbon = androidx.compose.ui.graphics.Path().apply {
             val steps = 16
             for (i in 0..steps) {
                 val t = i.toFloat() / steps
                 val p = brimPt(t)
                 val n = brimNormal(t)
-                val wave = java.lang.Math.sin(t * 13.0).toFloat() * 1.1.dp.toPx()
-                val taper = 0.86f + 0.14f * java.lang.Math.sin(t * java.lang.Math.PI).toFloat()
+                val ox = p.x - n.x * (brimHalfH * 0.94f)
+                val oy = p.y - n.y * (brimHalfH * 0.94f)
+                if (i == 0) moveTo(ox, oy) else lineTo(ox, oy)
+            }
+        }
+        blurStrokePath(seamAo, android.graphics.Color.argb(136, 42, 3, 7), 5.8f, 3.1f)
+
+        // 6. Dense contoured faux-fur brim base
+        val brimRibbon = androidx.compose.ui.graphics.Path().apply {
+            val steps = 20
+            for (i in 0..steps) {
+                val t = i.toFloat() / steps
+                val p = brimPt(t)
+                val n = brimNormal(t)
+                val wave = (java.lang.Math.sin(t * 17.0) * 1.25 + java.lang.Math.cos(t * 29.0) * 0.55).toFloat() * d
+                val taper = 0.80f + 0.22f * java.lang.Math.sin(t * java.lang.Math.PI).toFloat()
                 val ox = p.x - n.x * (brimHalfH * taper + wave)
                 val oy = p.y - n.y * (brimHalfH * taper + wave)
                 if (i == 0) moveTo(ox, oy) else lineTo(ox, oy)
@@ -1456,8 +1575,8 @@ private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
                 val t = i.toFloat() / steps
                 val p = brimPt(t)
                 val n = brimNormal(t)
-                val wave = java.lang.Math.cos(t * 15.0).toFloat() * 1.2.dp.toPx()
-                val taper = 0.86f + 0.14f * java.lang.Math.sin(t * java.lang.Math.PI).toFloat()
+                val wave = (java.lang.Math.cos(t * 19.0) * 1.35 + java.lang.Math.sin(t * 31.0) * 0.5).toFloat() * d
+                val taper = 0.80f + 0.22f * java.lang.Math.sin(t * java.lang.Math.PI).toFloat()
                 lineTo(p.x + n.x * (brimHalfH * taper + wave), p.y + n.y * (brimHalfH * taper + wave))
             }
             close()
@@ -1467,122 +1586,134 @@ private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
             brush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
                     androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-                    androidx.compose.ui.graphics.Color(0xFFF6F8FA),
-                    androidx.compose.ui.graphics.Color(0xFFE3E9F0),
-                    androidx.compose.ui.graphics.Color(0xFFC3CDD8)
+                    androidx.compose.ui.graphics.Color(0xFFF3F6FA),
+                    androidx.compose.ui.graphics.Color(0xFFDCE5EF),
+                    androidx.compose.ui.graphics.Color(0xFFB5C3D2)
                 ),
-                start = pt(0.46f, 0.25f),
-                end = pt(0.58f, 0.49f)
+                start = pt(0.46f, 0.24f),
+                end = pt(0.58f, 0.52f)
             )
         )
 
-        val tuftCount = 15
+        // Asymmetric multi-tone fur cluster tufts (avoids uniform pearl-ball look)
+        val tuftCount = 22
         for (i in 0 until tuftCount) {
             val t = i.toFloat() / (tuftCount - 1)
             val p = brimPt(t)
             val n = brimNormal(t)
-            val j1 = java.lang.Math.sin(i * 2.3).toFloat()
-            val j2 = java.lang.Math.cos(i * 3.1).toFloat()
-            val rad = (7.2f + (i % 3) * 1.35f + j1 * 0.7f).dp.toPx()
+            val j1 = java.lang.Math.sin(i * 2.9).toFloat()
+            val j2 = java.lang.Math.cos(i * 4.1).toFloat()
+            val taper = 0.82f + 0.18f * java.lang.Math.sin(t * java.lang.Math.PI).toFloat()
+            val rad = (5.4f + (i % 4) * 1.05f + j1 * 0.8f) * taper * d
 
-            val lx = p.x + n.x * (brimHalfH * 0.34f + j2 * 1.4.dp.toPx())
-            val ly = p.y + n.y * (brimHalfH * 0.34f + j2 * 1.4.dp.toPx())
+            // Shaded cool underside tuft
+            val lx = p.x + n.x * (brimHalfH * 0.36f + j2 * 1.5f * d)
+            val ly = p.y + n.y * (brimHalfH * 0.36f + j2 * 1.5f * d)
             drawCircle(
                 brush = androidx.compose.ui.graphics.Brush.radialGradient(
                     colors = listOf(
-                        androidx.compose.ui.graphics.Color(0xFFF4F7FA),
-                        androidx.compose.ui.graphics.Color(0xFFD7DFE8),
-                        androidx.compose.ui.graphics.Color(0x00C2CDD9)
+                        androidx.compose.ui.graphics.Color(0xFFF0F4F8),
+                        androidx.compose.ui.graphics.Color(0xFFCAD5E1),
+                        androidx.compose.ui.graphics.Color(0x00AAB9C8)
                     ),
-                    center = androidx.compose.ui.geometry.Offset(lx - 1.2.dp.toPx(), ly - 1.5.dp.toPx()),
-                    radius = rad * 1.05f
+                    center = androidx.compose.ui.geometry.Offset(lx - 1.1f * d, ly - 1.4f * d),
+                    radius = rad * 1.12f
                 ),
-                radius = rad * 1.05f,
+                radius = rad * 1.12f,
                 center = androidx.compose.ui.geometry.Offset(lx, ly)
             )
 
-            val ux = p.x - n.x * (brimHalfH * 0.24f + j1 * 1.3.dp.toPx())
-            val uy = p.y - n.y * (brimHalfH * 0.24f + j1 * 1.3.dp.toPx())
+            // Crisp bright upper puff
+            val ux = p.x - n.x * (brimHalfH * 0.28f + j1 * 1.5f * d)
+            val uy = p.y - n.y * (brimHalfH * 0.28f + j1 * 1.5f * d)
             drawCircle(
                 brush = androidx.compose.ui.graphics.Brush.radialGradient(
                     colors = listOf(
                         androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-                        androidx.compose.ui.graphics.Color(0xFFF6F8FA),
-                        androidx.compose.ui.graphics.Color(0x00E4EAF1)
+                        androidx.compose.ui.graphics.Color(0xFFF5F8FB),
+                        androidx.compose.ui.graphics.Color(0x00DDE5EE)
                     ),
-                    center = androidx.compose.ui.geometry.Offset(ux - 1.dp.toPx(), uy - 1.6.dp.toPx()),
-                    radius = rad
+                    center = androidx.compose.ui.geometry.Offset(ux - 1.0f * d, uy - 1.5f * d),
+                    radius = rad * 1.05f
                 ),
-                radius = rad,
+                radius = rad * 1.05f,
                 center = androidx.compose.ui.geometry.Offset(ux, uy)
             )
         }
 
-        for (i in 0 until 62) {
-            val t = i / 61f
+        // Fine curved directional faux-fur wisps sweeping along top & bottom edges
+        for (i in 0 until 118) {
+            val t = i / 117f
             val p = brimPt(t)
             val n = brimNormal(t)
-            val s1 = java.lang.Math.sin(i * 4.7).toFloat()
-            val s2 = java.lang.Math.cos(i * 3.9).toFloat()
-            val lenPx = (2.8f + (i % 4) * 0.75f).dp.toPx()
+            val s1 = java.lang.Math.sin(i * 5.3).toFloat()
+            val s2 = java.lang.Math.cos(i * 3.7).toFloat()
+            val taper = 0.80f + 0.22f * java.lang.Math.sin(t * java.lang.Math.PI).toFloat()
+            val lenPx = (2.4f + (i % 5) * 0.72f) * d
 
-            val bx = p.x + n.x * (brimHalfH * 0.88f + s1 * 1.2.dp.toPx())
-            val by = p.y + n.y * (brimHalfH * 0.88f + s1 * 1.2.dp.toPx())
+            val bx = p.x + n.x * (brimHalfH * taper * 0.84f + s1 * 1.3f * d)
+            val by = p.y + n.y * (brimHalfH * taper * 0.84f + s1 * 1.3f * d)
+            val hairCol = when (i % 4) {
+                0 -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f)
+                1 -> androidx.compose.ui.graphics.Color(0xFFEDF2F7).copy(alpha = 0.84f)
+                2 -> androidx.compose.ui.graphics.Color(0xFFCBD6E2).copy(alpha = 0.70f)
+                else -> androidx.compose.ui.graphics.Color(0xFFB3C2D2).copy(alpha = 0.56f)
+            }
+            val ex = bx + n.x * lenPx + (s2 * 2.0f - 0.8f) * d
+            val ey = by + n.y * lenPx + 0.6f * d
             drawLine(
-                color = if (i % 2 == 0) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.88f)
-                else androidx.compose.ui.graphics.Color(0xFFD0D9E3).copy(alpha = 0.72f),
+                color = hairCol,
                 start = androidx.compose.ui.geometry.Offset(bx, by),
-                end = androidx.compose.ui.geometry.Offset(bx + n.x * lenPx + s2 * 1.8.dp.toPx(), by + n.y * lenPx),
-                strokeWidth = 0.85.dp.toPx(),
+                end = androidx.compose.ui.geometry.Offset(ex, ey),
+                strokeWidth = (0.65f + (i % 2) * 0.28f) * d,
                 cap = androidx.compose.ui.graphics.StrokeCap.Round
             )
 
-            val tx = p.x - n.x * (brimHalfH * 0.85f + s2 * 1.1.dp.toPx())
-            val ty = p.y - n.y * (brimHalfH * 0.85f + s2 * 1.1.dp.toPx())
-            drawLine(
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
-                start = androidx.compose.ui.geometry.Offset(tx, ty),
-                end = androidx.compose.ui.geometry.Offset(tx - n.x * lenPx * 0.9f + s1 * 1.5.dp.toPx(), ty - n.y * lenPx * 0.9f),
-                strokeWidth = 0.85.dp.toPx(),
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
+            if (i % 2 == 0) {
+                val tx = p.x - n.x * (brimHalfH * taper * 0.82f + s2 * 1.2f * d)
+                val ty = p.y - n.y * (brimHalfH * taper * 0.82f + s2 * 1.2f * d)
+                drawLine(
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
+                    start = androidx.compose.ui.geometry.Offset(tx, ty),
+                    end = androidx.compose.ui.geometry.Offset(tx - n.x * lenPx * 0.88f + s1 * 1.6f * d, ty - n.y * lenPx * 0.88f),
+                    strokeWidth = 0.75f * d,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            }
         }
 
-        // 7. Ultra-fluffy layered pom-pom
-        val pomC = pt(0.13f, 0.76f)
-        val pomR = 10.6.dp.toPx()
-
-        blurCircle(pomC.x + 0.5.dp.toPx(), pomC.y - 8.dp.toPx(), 4.8f, android.graphics.Color.argb(95, 70, 5, 10), 2.5f)
+        // 7. 3D Shaggy pom-pom rotating slightly like a soft pendulum at the tail tip
+        blurCircle(tipBaseX + 0.4f * d, tipBaseY - 0.2f * d, 5.2f, android.graphics.Color.argb(115, 62, 4, 9), 2.8f)
 
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                 colors = listOf(
                     androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-                    androidx.compose.ui.graphics.Color(0xFFF3F6F9),
-                    androidx.compose.ui.graphics.Color(0xFFCFD8E2),
-                    androidx.compose.ui.graphics.Color(0xFFB3C0CF)
+                    androidx.compose.ui.graphics.Color(0xFFF0F4F8),
+                    androidx.compose.ui.graphics.Color(0xFFC4D0DD),
+                    androidx.compose.ui.graphics.Color(0xFF9EAFC2)
                 ),
-                center = androidx.compose.ui.geometry.Offset(pomC.x - 3.dp.toPx(), pomC.y - 3.5.dp.toPx()),
-                radius = pomR * 1.25f
+                center = androidx.compose.ui.geometry.Offset(pomC.x - 3.0f * d, pomC.y - 3.6f * d),
+                radius = pomR * 1.28f
             ),
             radius = pomR,
             center = pomC
         )
 
-        for (i in 0 until 16) {
-            val ang = i * (2.0 * java.lang.Math.PI / 16.0)
-            val jitter = java.lang.Math.sin(i * 2.7).toFloat()
-            val px = pomC.x + java.lang.Math.cos(ang).toFloat() * (pomR * (0.64f + jitter * 0.08f))
-            val py = pomC.y + java.lang.Math.sin(ang).toFloat() * (pomR * (0.64f + jitter * 0.08f))
-            val br = (4.2f + (i % 3) * 0.7f).dp.toPx()
-            val shadeTop = java.lang.Math.sin(ang).toFloat() < 0.25f
+        for (i in 0 until 22) {
+            val ang = i * (2.0 * java.lang.Math.PI / 22.0) + pomTiltRad
+            val j = java.lang.Math.sin(i * 3.1).toFloat()
+            val px = pomC.x + java.lang.Math.cos(ang).toFloat() * (pomR * (0.62f + j * 0.11f))
+            val py = pomC.y + java.lang.Math.sin(ang).toFloat() * (pomR * (0.62f + j * 0.11f))
+            val br = (3.6f + (i % 4) * 0.65f) * d
+            val topLit = java.lang.Math.sin(ang).toFloat() < 0.20f
             drawCircle(
                 brush = androidx.compose.ui.graphics.Brush.radialGradient(
                     colors = listOf(
-                        if (shadeTop) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else androidx.compose.ui.graphics.Color(0xFFECEFF3),
-                        androidx.compose.ui.graphics.Color(0x00CBD4DF)
+                        if (topLit) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE6ECF3),
+                        androidx.compose.ui.graphics.Color(0x00BDCAE0)
                     ),
-                    center = androidx.compose.ui.geometry.Offset(px - 0.8.dp.toPx(), py - 0.8.dp.toPx()),
+                    center = androidx.compose.ui.geometry.Offset(px - 0.7f * d, py - 0.8f * d),
                     radius = br
                 ),
                 radius = br,
@@ -1590,35 +1721,42 @@ private fun SantaHatCardCornerOverlay(modifier: Modifier = Modifier) {
             )
         }
 
-        for (i in 0 until 40) {
-            val ang = i * (2.0 * java.lang.Math.PI / 40.0)
-            val r0 = pomR * 0.78f
-            val r1 = pomR * (1.16f + (i % 3) * 0.07f)
+        // Bunched directional shaggy fur hairs around pom-pom perimeter
+        for (i in 0 until 68) {
+            val baseAng = i * (2.0 * java.lang.Math.PI / 68.0)
+            val clumpWave = java.lang.Math.sin(i * 0.78).toDouble() * 0.11
+            val ang = baseAng + pomTiltRad + clumpWave
+            val r0 = pomR * (0.70f + (i % 2) * 0.08f)
+            val r1 = pomR * (1.13f + (i % 4) * 0.055f)
             val sx = pomC.x + java.lang.Math.cos(ang).toFloat() * r0
             val sy = pomC.y + java.lang.Math.sin(ang).toFloat() * r0
-            val ex = pomC.x + java.lang.Math.cos(ang + 0.06).toFloat() * r1
-            val ey = pomC.y + java.lang.Math.sin(ang + 0.06).toFloat() * r1
+            val ex = pomC.x + java.lang.Math.cos(ang + 0.09).toFloat() * r1
+            val ey = pomC.y + java.lang.Math.sin(ang + 0.09).toFloat() * r1
             drawLine(
-                color = if (i % 3 == 0) androidx.compose.ui.graphics.Color(0xFFD5DEE8).copy(alpha = 0.75f)
-                else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f),
+                color = when (i % 4) {
+                    0 -> androidx.compose.ui.graphics.Color(0xFFBAC8D7).copy(alpha = 0.72f)
+                    1 -> androidx.compose.ui.graphics.Color(0xFFDDE5EE).copy(alpha = 0.84f)
+                    else -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)
+                },
                 start = androidx.compose.ui.geometry.Offset(sx, sy),
                 end = androidx.compose.ui.geometry.Offset(ex, ey),
-                strokeWidth = 0.9.dp.toPx(),
+                strokeWidth = (0.65f + (i % 2) * 0.25f) * d,
                 cap = androidx.compose.ui.graphics.StrokeCap.Round
             )
         }
 
+        // Top-left soft velvet/winter sky bounce highlight on pom-pom
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                 colors = listOf(
-                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
+                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.94f),
                     androidx.compose.ui.graphics.Color.White.copy(alpha = 0f)
                 ),
-                center = androidx.compose.ui.geometry.Offset(pomC.x - 2.8.dp.toPx(), pomC.y - 3.dp.toPx()),
-                radius = 5.5.dp.toPx()
+                center = androidx.compose.ui.geometry.Offset(pomC.x - 2.9f * d, pomC.y - 3.2f * d),
+                radius = 5.8f * d
             ),
-            radius = 5.5.dp.toPx(),
-            center = androidx.compose.ui.geometry.Offset(pomC.x - 2.8.dp.toPx(), pomC.y - 3.dp.toPx())
+            radius = 5.8f * d,
+            center = androidx.compose.ui.geometry.Offset(pomC.x - 2.9f * d, pomC.y - 3.2f * d)
         )
     }
 }
