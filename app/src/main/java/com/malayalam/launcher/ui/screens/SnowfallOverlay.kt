@@ -695,7 +695,7 @@ fun SnowfallOverlay(
             val cl = state.clumps[i]
             val hVis = state.hatVisibilityAlpha(cl.x, cl.y)
             if (hVis <= 0.02f) continue
-            val clAlpha = clAlpha * hVis
+            val clAlpha = cl.alpha * hVis
             val edgeTint = if (isDark) Color(0xFFB5CCE3) else Color(0xFFC2D5E8)
             drawCircle(
                 color = (if (isDark) Color(0xFF0A1424) else Color(0xFF28486B))
@@ -749,7 +749,7 @@ fun SnowfallOverlay(
 }
 
 private fun DrawScope.drawSoftFlake(f: SnowFlake, isDark: Boolean, alphaMul: Float = 1f) {
-    val baseA = baseA * alphaMul
+    val baseA = f.alpha * alphaMul
     val haloColor = if (isDark) Color(0xFFBBD4EE) else Color(0xFF9EB9D4)
     drawCircle(
         brush = Brush.radialGradient(
@@ -768,7 +768,7 @@ private fun DrawScope.drawSoftFlake(f: SnowFlake, isDark: Boolean, alphaMul: Flo
 }
 
 private fun DrawScope.drawCrystalFlake(f: SnowFlake, density: Float, isDark: Boolean, alphaMul: Float = 1f) {
-    val baseA = baseA * alphaMul
+    val baseA = f.alpha * alphaMul
     val core = Color.White.copy(alpha = baseA)
     val shadow = (if (isDark) Color(0xFF6B8CB0) else Color(0xFF8AA8C6))
         .copy(alpha = baseA * 0.35f)
