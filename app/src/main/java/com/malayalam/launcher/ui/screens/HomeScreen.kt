@@ -18,6 +18,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -228,21 +231,23 @@ fun HomeScreen(
                     )
                 }
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.awaitEachGesture {
-                    val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = true)
-                    val up = androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    val up = waitForUpOrCancellation()
                     if (up != null) {
                         val slop = viewConfiguration.touchSlop * 4f
                         val secondDown = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
-                            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = true)
+                            awaitFirstDown(requireUnconsumed = true)
                         }
-                        if (secondDown != null &&
-                            (secondDown.position - down.position).getDistance() <= slop
-                        ) {
-                            val secondUp = androidx.compose.foundation.gestures.waitForUpOrCancellation()
-                            if (secondUp != null) {
-                                secondUp.consume()
-                                showQuickSearch = true
+                        if (secondDown != null) {
+                            val dx = secondDown.position.x - down.position.x
+                            val dy = secondDown.position.y - down.position.y
+                            if (dx * dx + dy * dy <= slop * slop) {
+                                val secondUp = waitForUpOrCancellation()
+                                if (secondUp != null) {
+                                    secondUp.consume()
+                                    showQuickSearch = true
+                                }
                             }
                         }
                     }
@@ -748,6 +753,7 @@ fun HomeScreen(
                     showQuickPanel = false
                     onOpenDrawer()
                 },
+                onOpenSearch = { showQuickPanel = false; showQuickSearch = true },
                 isAppEnglish = isAppEnglish
             )
         }

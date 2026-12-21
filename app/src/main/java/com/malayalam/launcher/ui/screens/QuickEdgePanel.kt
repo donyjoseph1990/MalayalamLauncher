@@ -142,6 +142,7 @@ fun QuickEdgePanelOverlay(
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onOpenAllApps: () -> Unit,
+    onOpenSearch: () -> Unit = {},
     isAppEnglish: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
@@ -577,43 +578,85 @@ fun QuickEdgePanelOverlay(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
+                    Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier.size(26.dp).clip(CircleShape).clickable {
-                                isEditing = false
-                                onOpenAllApps()
-                            },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    isEditing = false
+                                    onOpenAllApps()
+                                },
                             contentAlignment = Alignment.Center
                         ) { QuickDotsGridIcon(panelTextWhite) }
 
                         Box(
-                            modifier = Modifier.size(26.dp).clip(CircleShape).clickable {
-                                isEditing = false
-                                showPanelsSelector = true
-                            },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    isEditing = false
+                                    onClose()
+                                    onOpenSearch()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = if (isAppEnglish) "Search" else "\u0D24\u0D3F\u0D30\u0D2F\u0D41\u0D15",
+                                tint = panelTextWhite,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    isEditing = false
+                                    showPanelsSelector = true
+                                },
                             contentAlignment = Alignment.Center
                         ) { QuickPanelsStackIcon(panelTextWhite) }
 
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(if (isEditing) Color.White.copy(alpha = 0.28f) else Color.Transparent)
+                                .background(
+                                    if (isEditing) Color.White.copy(alpha = 0.28f)
+                                    else Color.Transparent
+                                )
                                 .clickable { isEditing = !isEditing },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isEditing) Icons.Outlined.Check else Icons.Outlined.Edit,
-                                contentDescription = if (isAppEnglish) "Edit" else "തിരുത്തുക",
+                                contentDescription = if (isAppEnglish) "Edit" else "\u0D24\u0D3F\u0D30\u0D41\u0D24\u0D4D\u0D24\u0D41\u0D15",
                                 tint = panelTextWhite,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
+                }
                 }
             }
         }
