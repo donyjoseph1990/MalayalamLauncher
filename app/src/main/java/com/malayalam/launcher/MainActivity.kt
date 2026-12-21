@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
 
             var currentTheme by remember { mutableStateOf(repository.getSelectedTheme()) }
             var currentShortcutMode by remember { mutableStateOf(repository.getShortcutMode()) }
+            var isAppEnglish by remember { mutableStateOf(repository.isAppEnglish()) }
+            var showLanguagePrompt by remember { mutableStateOf(!repository.isLanguagePromptShown()) }
             var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
             var isDrawerOpen by isDrawerOpenState
             var showLauncherMenu by showLauncherMenuState
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
             MalayalamLauncherTheme(themeOption = currentTheme) {
                 LaunchedEffect(tick) {
                     currentTheme = repository.getSelectedTheme()
+                    isAppEnglish = repository.isAppEnglish()
                 }
                 if (!isDrawerOpen) {
                     BackHandler(enabled = true) {
@@ -133,7 +136,8 @@ class MainActivity : ComponentActivity() {
                         installedApps = installedApps,
                         unreadBadges = unreadBadges,
                         onAppsReloaded = { updated -> installedApps = updated },
-                        onClose = { isDrawerOpen = false }
+                        onClose = { isDrawerOpen = false },
+                        isAppEnglish = isAppEnglish
                     )
                 } else {
                     HomeScreen(
@@ -146,15 +150,17 @@ class MainActivity : ComponentActivity() {
                             defaultHomeLauncher.launch(repository.buildDefaultLauncherIntent())
                         },
                         onOpenDrawer = { isDrawerOpen = true },
-                        onOpenLauncherMenu = { showLauncherMenu = true }
+                        onOpenLauncherMenu = { showLauncherMenu = true },
+                        isAppEnglish = isAppEnglish
                     )
                 }
 
-                if (showLauncherMenu) {
+                if (showLauncherMenu && !showLanguagePrompt) {
                     LauncherMenuAndCreatorDialog(
                         repository = repository,
                         currentTheme = currentTheme,
                         currentShortcutMode = currentShortcutMode,
+                        isAppEnglish = isAppEnglish,
                         isDefaultHome = isDefaultHome,
                         onSelectTheme = { theme ->
                             currentTheme = theme
@@ -164,6 +170,10 @@ class MainActivity : ComponentActivity() {
                             currentShortcutMode = mode
                             repository.saveShortcutMode(mode)
                         },
+                        onSelectLanguage = { eng ->
+                            isAppEnglish = eng
+                            repository.setAppEnglish(eng)
+                        },
                         onRequestSetDefaultHome = {
                             defaultHomeLauncher.launch(repository.buildDefaultLauncherIntent())
                         },
@@ -172,6 +182,25 @@ class MainActivity : ComponentActivity() {
                             availableRelease = rel
                         },
                         onDismiss = { showLauncherMenu = false }
+                    )
+                }
+
+                if (showLanguagePrompt && availableRelease == null) {
+                    LanguageChoiceDialog(
+                        onChooseEnglish = {
+                            repository.setAppEnglish(true)
+                            repository.markLanguagePromptShown()
+                            isAppEnglish = true
+                            showLanguagePrompt = false
+                            showLauncherMenu = false
+                        },
+                        onKeepAsIs = {
+                            repository.setAppEnglish(false)
+                            repository.markLanguagePromptShown()
+                            isAppEnglish = false
+                            showLanguagePrompt = false
+                            showLauncherMenu = false
+                        }
                     )
                 }
 
@@ -207,7 +236,7 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "ഈ പുതിയ അപ്‌ഡേറ്റ് നിർബന്ധമാണ് (Mandatory Update). തുടരുന്നതിന് ദയവായി ഇപ്പോൾ തന്നെ അപ്‌ഡേറ്റ് ചെയ്യുക.",
+                                    text = if (isAppEnglish) "This update is mandatory. Please update now to continue." else "ഈ പുതിയ അപ്‌ഡേറ്റ് നിർബന്ധമാണ് (Mandatory Update). തുടരുന്നതിന് ദയവായി ഇപ്പോൾ തന്നെ അപ്‌ഡേറ്റ് ചെയ്യുക.",
                                     fontSize = 13.sp,
                                     color = palette.textPrimary
                                 )
@@ -262,7 +291,7 @@ class MainActivity : ComponentActivity() {
                                         isDownloadingUpdate = false
                                         when (outcome) {
                                             is InstallOutcome.InstallerLaunched -> {
-                                                updateStatusNote = "ഇൻസ്റ്റാളേഷൻ പൂർത്തിയാക്കുക..."
+                                                updateStatusNote = if (isAppEnglish) "Completing installation..." else "ഇൻസ്റ്റാളേഷൻ പൂർത്തിയാക്കുക..."
                                             }
                                             is InstallOutcome.PermissionRequired -> {
                                                 updateStatusNote =
@@ -309,9 +338,11 @@ private fun LauncherMenuAndCreatorDialog(
     repository: AppRepository,
     currentTheme: LauncherThemeOption,
     currentShortcutMode: ShortcutMode,
+    isAppEnglish: Boolean,
     isDefaultHome: Boolean,
     onSelectTheme: (LauncherThemeOption) -> Unit,
     onSelectShortcutMode: (ShortcutMode) -> Unit,
+    onSelectLanguage: (Boolean) -> Unit,
     onRequestSetDefaultHome: () -> Unit,
     onReleaseFound: (GitHubReleaseInfo) -> Unit,
     onDismiss: () -> Unit
@@ -335,7 +366,7 @@ private fun LauncherMenuAndCreatorDialog(
         containerColor = palette.cardSurface,
         title = {
             Text(
-                text = "Malayalam Launcher",
+                text = if (isAppEnglish) "Doney's Minimalistic Launcher" else "Malayalam Launcher",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary
@@ -358,7 +389,7 @@ private fun LauncherMenuAndCreatorDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "ഹോം ലോഞ്ചർ & നോട്ടിഫിക്കേഷൻ",
+                                text = if (isAppEnglish) "Home Launcher & Notifications" else "ഹോം ലോഞ്ചർ & നോട്ടിഫിക്കേഷൻ",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.accent
@@ -395,6 +426,34 @@ private fun LauncherMenuAndCreatorDialog(
                 }
 
                 item {
+                    Surface(shape = RoundedCornerShape(16.dp), color = palette.background) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = if (isAppEnglish) "Language" else "Language (\u0D2D\u0D3E\u0D37)",
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.accent
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onSelectLanguage(true) }.padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("English", fontSize = 13.sp, color = palette.textPrimary, fontWeight = if (isAppEnglish) FontWeight.Bold else FontWeight.Normal)
+                                if (isAppEnglish) Text("\u2713", color = palette.accent, fontWeight = FontWeight.Bold)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onSelectLanguage(false) }.padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isAppEnglish) "Malayalam (Keep as it is)" else "\u0D07\u0D2A\u0D4D\u0D2A\u0D4B\u0D7E \u0D09\u0D33\u0D4D\u0D33\u0D24\u0D41\u0D2A\u0D4B\u0D32\u0D46 (Default)",
+                                    fontSize = 13.sp, color = palette.textPrimary, fontWeight = if (!isAppEnglish) FontWeight.Bold else FontWeight.Normal
+                                )
+                                if (!isAppEnglish) Text("\u2713", color = palette.accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = palette.background
@@ -406,7 +465,7 @@ private fun LauncherMenuAndCreatorDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Shortcut Preset (ഹോം ഷോർട്ട്കട്ടുകൾ)",
+                                text = if (isAppEnglish) "Shortcut Preset" else "Shortcut Preset (ഹോം ഷോർട്ട്കട്ടുകൾ)",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.accent
@@ -422,7 +481,7 @@ private fun LauncherMenuAndCreatorDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${mode.label} · ${mode.malayalamLabel}",
+                                        text = if (isAppEnglish) mode.label else "${mode.label} · ${mode.malayalamLabel}",
                                         fontSize = 13.sp,
                                         color = palette.textPrimary,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
@@ -533,7 +592,7 @@ private fun LauncherMenuAndCreatorDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "കളർ തീമുകൾ (5 Themes)",
+                                text = if (isAppEnglish) "Color Themes (5 Themes)" else "കളർ തീമുകൾ (5 Themes)",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.accent
@@ -549,7 +608,7 @@ private fun LauncherMenuAndCreatorDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${option.displayName} · ${option.malayalamName}",
+                                        text = if (isAppEnglish) option.displayName else "${option.displayName} · ${option.malayalamName}",
                                         fontSize = 13.sp,
                                         color = palette.textPrimary,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
@@ -596,7 +655,7 @@ private fun LauncherMenuAndCreatorDialog(
                             }
                             if (creatorInfo.bio.isNotBlank()) {
                                 Text(
-                                    text = creatorInfo.bio,
+                                    text = if (isAppEnglish) "A simple, minimal home screen experience." else creatorInfo.bio,
                                     fontSize = 12.sp,
                                     color = palette.textPrimary
                                 )
@@ -618,5 +677,36 @@ private fun LauncherMenuAndCreatorDialog(
                 Text("Close", color = palette.accent, fontWeight = FontWeight.SemiBold)
             }
         }
+    )
+}
+
+@Composable
+private fun LanguageChoiceDialog(onChooseEnglish: () -> Unit, onKeepAsIs: () -> Unit) {
+    val palette = LocalLauncherPalette.current
+    AlertDialog(
+        onDismissRequest = { },
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        containerColor = palette.cardSurface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Choose Language", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                Text("\u0D2D\u0D3E\u0D37 \u0D24\u0D3F\u0D30\u0D1E\u0D4D\u0D1E\u0D46\u0D1F\u0D41\u0D15\u0D4D\u0D15\u0D41\u0D15", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.accent)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Do you want to use the app in English or keep it as it is?\n\n\u0D07\u0D02\u0D17\u0D4D\u0D32\u0D40\u0D37\u0D3F\u0D7D \u0D09\u0D2A\u0D2F\u0D4B\u0D17\u0D3F\u0D15\u0D4D\u0D15\u0D23\u0D4B \u0D05\u0D24\u0D4B \u0D07\u0D2A\u0D4D\u0D2A\u0D4B\u0D7E \u0D09\u0D33\u0D4D\u0D33\u0D24\u0D41\u0D2A\u0D4B\u0D32\u0D46 \u0D24\u0D41\u0D1F\u0D30\u0D23\u0D4B?\n\nYou can change this anytime in \u22EE Menu.",
+                    fontSize = 13.sp, color = palette.textPrimary, lineHeight = 19.sp
+                )
+                Button(onClick = onChooseEnglish, colors = ButtonDefaults.buttonColors(containerColor = palette.accent), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("English", color = palette.badgeText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                OutlinedButton(onClick = onKeepAsIs, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("\u0D07\u0D2A\u0D4D\u0D2A\u0D4B\u0D7E \u0D09\u0D33\u0D4D\u0D33\u0D24\u0D41\u0D2A\u0D4B\u0D32\u0D46 (Keep as it is)", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 4.dp))
+                }
+            }
+        },
+        confirmButton = { }
     )
 }
