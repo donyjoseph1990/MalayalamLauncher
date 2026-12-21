@@ -52,7 +52,8 @@ class AppRepository(private val context: Context) {
         WorldClockCity("kuwait", "Kuwait City", "Asia/Kuwait"),
         WorldClockCity("bahrain", "Manama", "Asia/Bahrain"),
         WorldClockCity("berlin", "Berlin", "Europe/Berlin"),
-        WorldClockCity("paris", "Paris", "Europe/Paris")
+        WorldClockCity("paris", "Paris", "Europe/Paris"),
+        WorldClockCity("dublin", "Dublin", "Europe/Dublin")
     )
 
     private val cityCoordinates: List<CityCoord> = listOf(
@@ -67,7 +68,8 @@ class AppRepository(private val context: Context) {
         CityCoord("new york", 40.7128, -74.0060),
         CityCoord("milan", 45.4642, 9.1900),
         CityCoord("qidong", 31.8082, 121.6574),
-        CityCoord("maputo", -25.9692, 32.5732)
+        CityCoord("maputo", -25.9692, 32.5732),
+        CityCoord("dublin", 53.3498, -6.2603)
     )
 
     private val knownMalayalamAppNames: List<KnownAppName> = listOf(
