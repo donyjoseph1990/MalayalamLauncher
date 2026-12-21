@@ -85,6 +85,7 @@ fun HomeScreen(
 
     var showCitySelector by remember { mutableStateOf(false) }
     var showQuickPanel by remember { mutableStateOf(false) }
+    var showQuickSearch by remember { mutableStateOf(false) }
     var showCurrentCityDialog by remember { mutableStateOf(false) }
     var selectedHoliday by remember { mutableStateOf<UpcomingHoliday?>(null) }
     var editingShortcut by remember { mutableStateOf<ResolvedShortcut?>(null) }
@@ -226,6 +227,27 @@ fun HomeScreen(
                         }
                     )
                 }
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.awaitEachGesture {
+                    val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = true)
+                    val up = androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                    if (up != null) {
+                        val slop = viewConfiguration.touchSlop * 4f
+                        val secondDown = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = true)
+                        }
+                        if (secondDown != null &&
+                            (secondDown.position - down.position).getDistance() <= slop
+                        ) {
+                            val secondUp = androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                            if (secondUp != null) {
+                                secondUp.consume()
+                                showQuickSearch = true
+                            }
+                        }
+                    }
+                }
+            }
                 .systemBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 8.dp)
         ) {
@@ -739,6 +761,13 @@ fun HomeScreen(
         }
     }
     }
+    if (showQuickSearch) {
+        QuickSearchOverlay(
+            isAppEnglish = isAppEnglish,
+            onDismiss = { showQuickSearch = false }
+        )
+    }
+
     selectedHoliday?.let { entry ->
         val holiday = entry.item
         val daysLeft = entry.daysLeft
