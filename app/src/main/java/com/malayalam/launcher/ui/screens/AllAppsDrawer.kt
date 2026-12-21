@@ -54,7 +54,8 @@ fun AllAppsDrawer(
     installedApps: List<AppInfo>,
     unreadBadges: List<AppBadgeCount>,
     onAppsReloaded: (List<AppInfo>) -> Unit = {},
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    isAppEnglish: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
@@ -63,7 +64,9 @@ fun AllAppsDrawer(
     val focusManager = LocalFocusManager.current
     val searchInteractionSource = remember { MutableInteractionSource() }
 
-    var isMalayalam by remember { mutableStateOf(repository.isDrawerMalayalam()) }
+    var isMalayalam by remember(isAppEnglish) {
+        mutableStateOf(if (isAppEnglish) false else repository.isDrawerMalayalam())
+    }
     var searchQuery by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
     var selectedAppForOptions by remember { mutableStateOf<AppInfo?>(null) }
@@ -171,41 +174,45 @@ fun AllAppsDrawer(
                     )
                 }
 
-                Surface(shape = RoundedCornerShape(20.dp), color = palette.cardSurface) {
-                    Row(modifier = Modifier.padding(3.dp)) {
-                        Surface(
-                            onClick = {
-                                isMalayalam = true
-                                repository.setDrawerMalayalam(true)
-                            },
-                            shape = RoundedCornerShape(17.dp),
-                            color = if (isMalayalam) palette.accent else palette.cardSurface
-                        ) {
-                            Text(
-                                text = "മലയാളം",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isMalayalam) palette.badgeText else palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                isMalayalam = false
-                                repository.setDrawerMalayalam(false)
-                            },
-                            shape = RoundedCornerShape(17.dp),
-                            color = if (!isMalayalam) palette.accent else palette.cardSurface
-                        ) {
-                            Text(
-                                text = "English",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (!isMalayalam) palette.badgeText else palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                            )
+                if (!isAppEnglish) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = palette.cardSurface) {
+                        Row(modifier = Modifier.padding(3.dp)) {
+                            Surface(
+                                onClick = {
+                                    isMalayalam = true
+                                    repository.setDrawerMalayalam(true)
+                                },
+                                shape = RoundedCornerShape(17.dp),
+                                color = if (isMalayalam) palette.accent else palette.cardSurface
+                            ) {
+                                Text(
+                                    text = "മലയാളം",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isMalayalam) palette.badgeText else palette.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    isMalayalam = false
+                                    repository.setDrawerMalayalam(false)
+                                },
+                                shape = RoundedCornerShape(17.dp),
+                                color = if (!isMalayalam) palette.accent else palette.cardSurface
+                            ) {
+                                Text(
+                                    text = "English",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (!isMalayalam) palette.badgeText else palette.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
+                } else {
+                    Text("All Apps", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 }
 
                 Spacer(modifier = Modifier.width(34.dp))
@@ -463,7 +470,7 @@ fun AllAppsDrawer(
             containerColor = palette.cardSurface,
             title = {
                 Text(
-                    text = "${app.label} (${app.malayalamLabel})",
+                    text = if (isAppEnglish) app.label else "${app.label} (${app.malayalamLabel})",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
@@ -471,11 +478,13 @@ fun AllAppsDrawer(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        editingMalayalamApp = app
-                        selectedAppForOptions = null
-                    }) {
-                        Text("മലയാളം പേര് തിരുത്തുക", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                    if (!isAppEnglish) {
+                        TextButton(onClick = {
+                            editingMalayalamApp = app
+                            selectedAppForOptions = null
+                        }) {
+                            Text("മലയാളം പേര് തിരുത്തുക", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     TextButton(onClick = {
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {

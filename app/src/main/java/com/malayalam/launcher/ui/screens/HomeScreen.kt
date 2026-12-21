@@ -71,7 +71,8 @@ fun HomeScreen(
     isDefaultHome: Boolean,
     onRequestSetDefaultHome: () -> Unit,
     onOpenDrawer: () -> Unit,
-    onOpenLauncherMenu: () -> Unit
+    onOpenLauncherMenu: () -> Unit,
+    isAppEnglish: Boolean = false
 ) {
     val basePalette = LocalLauncherPalette.current
     val context = LocalContext.current
@@ -88,8 +89,8 @@ fun HomeScreen(
     var selectedHoliday by remember { mutableStateOf<UpcomingHoliday?>(null) }
     var editingShortcut by remember { mutableStateOf<ResolvedShortcut?>(null) }
 
-    val resolvedShortcuts = remember(shortcutMode, installedApps, shortcutRefreshTick) {
-        repository.getResolvedShortcuts(shortcutMode, installedApps)
+    val resolvedShortcuts = remember(shortcutMode, installedApps, shortcutRefreshTick, isAppEnglish) {
+        repository.getResolvedShortcuts(shortcutMode, installedApps, isAppEnglish)
     }
 
     LaunchedEffect(Unit) {
@@ -160,8 +161,14 @@ fun HomeScreen(
     val weekNum = remember(today) { today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) }
     val dayOfYear = remember(today) { today.dayOfYear }
     val totalDaysInYear = remember(today) { today.lengthOfYear() }
-    val malGregorian = remember(today) { MalayalamCalendarHelper.formatGregorianMalayalam(today) }
-    val kollavarshamText = remember(today) { MalayalamCalendarHelper.getKollavarshamString(today) }
+    val malGregorian = remember(today, isAppEnglish) {
+        if (isAppEnglish) MalayalamCalendarHelper.formatGregorianEnglish(today)
+        else MalayalamCalendarHelper.formatGregorianMalayalam(today)
+    }
+    val kollavarshamText = remember(today, isAppEnglish) {
+        if (isAppEnglish) MalayalamCalendarHelper.getKollavarshamEnglishString(today)
+        else MalayalamCalendarHelper.getKollavarshamString(today)
+    }
     val upcomingHolidays = remember(today) { MalayalamCalendarHelper.getUpcomingHolidays(today) }
 
     val filteredWorldCities = remember(worldCities, currentCity) {
@@ -479,7 +486,7 @@ fun HomeScreen(
                         val displayCities = filteredWorldCities.take(4)
                         if (displayCities.isEmpty()) {
                             Text(
-                                text = "മറ്റ് നഗരങ്ങൾ ചേർക്കുക",
+                                text = if (isAppEnglish) "Add other cities" else "മറ്റ് നഗരങ്ങൾ ചേർക്കുക",
                                 fontSize = 13.sp,
                                 color = palette.textSecondary,
                                 modifier = Modifier.weight(1f)
@@ -543,7 +550,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Text(
-                            text = "+ നഗരങ്ങൾ",
+                            text = if (isAppEnglish) "+ Cities" else "+ നഗരങ്ങൾ",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.accent
@@ -718,7 +725,8 @@ fun HomeScreen(
                 onOpenAllApps = {
                     showQuickPanel = false
                     onOpenDrawer()
-                }
+                },
+                isAppEnglish = isAppEnglish
             )
         }
         if (isSnowSeason && !showQuickPanel && !isNewYearFireworks) {
@@ -740,13 +748,13 @@ fun HomeScreen(
             title = {
                 Column {
                     Text(
-                        text = "${holiday.title} ·${holiday.malayalamTitle}",
+                        text = if (isAppEnglish) holiday.title else "${holiday.title} ·${holiday.malayalamTitle}",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Text(
-                        text = if (daysLeft == 0L) "ഇന്ന് (Today)" else "$daysLeft ദിവസങ്ങൾക്കുള്ളിൽ",
+                        text = if (isAppEnglish) (when (daysLeft) { 0L -> "Today"; 1L -> "Tomorrow"; else -> "in $daysLeft days" }) else (if (daysLeft == 0L) "ഇന്ന് (Today)" else "$daysLeft ദിവസങ്ങൾക്കുള്ളിൽ"),
                         fontSize = 12.sp,
                         color = palette.accent,
                         fontWeight = FontWeight.Medium
@@ -760,7 +768,7 @@ fun HomeScreen(
                 ) {
                     item {
                         Text(
-                            text = holiday.description,
+                            text = if (isAppEnglish) MalayalamCalendarHelper.getHolidayEnglishDescription(holiday.id, holiday.description) else holiday.description,
                             fontSize = 13.sp,
                             color = palette.textPrimary,
                             lineHeight = 19.sp
@@ -770,7 +778,7 @@ fun HomeScreen(
                         HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "ആഘോഷിക്കുന്ന രാജ്യങ്ങളും നഗരങ്ങളും:",
+                            text = if (isAppEnglish) "Celebrating countries & cities:" else "ആഘോഷിക്കുന്ന രാജ്യങ്ങളും നഗരങ്ങളും:",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.accent
@@ -783,7 +791,7 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
                                 Text(
-                                    text = "${place.flag}${place.countryName}",
+                                    text = "${place.flag} ${if (isAppEnglish) MalayalamCalendarHelper.cleanCountryNameEnglish(place.countryName) else place.countryName}",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary
@@ -854,7 +862,7 @@ fun HomeScreen(
                                 .padding(vertical = 11.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${app.label} (${app.malayalamLabel})", fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (isAppEnglish) app.label else "${app.label} (${app.malayalamLabel})", fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -893,12 +901,12 @@ fun HomeScreen(
             containerColor = palette.cardSurface,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ലോക സമയ നഗരങ്ങൾ (${activeSelected.size}/4)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                    Text(if (isAppEnglish) "World Clock Cities (${activeSelected.size}/4)" else "ലോക സമയ നഗരങ്ങൾ (${activeSelected.size}/4)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     OutlinedTextField(
                         value = citySearch,
                         onValueChange = { citySearch = it },
                         singleLine = true,
-                        placeholder = { Text("നഗരം തിരയുക...", fontSize = 13.sp) },
+                        placeholder = { Text(if (isAppEnglish) "Search city..." else "നഗരം തിരയുക...", fontSize = 13.sp) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -939,7 +947,7 @@ fun HomeScreen(
                                     .clickable {
                                         if (isCurrent || already) return@clickable
                                         if (activeSelected.size >= 4) {
-                                            limitNotice = "പരമാവധി 4 നഗരങ്ങൾ മാത്രമേ ചേർക്കാൻ കഴിയൂ. പുതിയൊരെണ്ണം ചേർക്കാൻ മുകളിലുള്ളതിൽ ഒരെണ്ണം ഒഴിവാക്കുക."
+                                            limitNotice = if (isAppEnglish) "You can add up to 4 cities. Remove one above to add another." else "പരമാവധി 4 നഗരങ്ങൾ മാത്രമേ ചേർക്കാൻ കഴിയൂ. പുതിയൊരെണ്ണം ചേർക്കാൻ മുകളിലുള്ളതിൽ ഒരെണ്ണം ഒഴിവാക്കുക."
                                         } else {
                                             val updated = activeSelected + city
                                             worldCities = updated
@@ -952,7 +960,7 @@ fun HomeScreen(
                             ) {
                                 Text(city.name, color = palette.textPrimary, fontSize = 14.sp)
                                 Text(
-                                    text = when { isCurrent -> "Current City"; already -> "Added ✓"; else -> "+ ചേർക്കുക" },
+                                    text = when { isCurrent -> "Current City"; already -> "Added ✓"; else -> if (isAppEnglish) "+ Add" else "+ ചേർക്കുക" },
                                     color = if (isCurrent) palette.textSecondary else palette.accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -974,7 +982,7 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { showCurrentCityDialog = false },
             containerColor = palette.cardSurface,
-            title = { Text("നിലവിലെ നഗരം (Current City)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
+            title = { Text(if (isAppEnglish) "Current City" else "നിലവിലെ നഗരം (Current City)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = customCityInput, onValueChange = { customCityInput = it }, singleLine = true, label = { Text("City Name") }, modifier = Modifier.fillMaxWidth())

@@ -112,16 +112,16 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private data class QuickPanelSpec(val id: String, val ml: String)
+private data class QuickPanelSpec(val id: String, val ml: String, val en: String)
 
 private val allQuickPanelSpecs = listOf(
-    QuickPanelSpec("apps", "ആപ്പുകൾ"),
-    QuickPanelSpec("people", "വ്യക്തികൾ"),
-    QuickPanelSpec("tasks", "ടാസ്ക്കുകൾ"),
-    QuickPanelSpec("weather", "കാലാവസ്ഥ"),
-    QuickPanelSpec("tools", "ടൂളുകൾ"),
-    QuickPanelSpec("clipboard", "ക്ലിപ്പ്"),
-    QuickPanelSpec("reminders", "ഓർമ്മ")
+    QuickPanelSpec("apps", "ആപ്പുകൾ", "Apps"),
+    QuickPanelSpec("people", "വ്യക്തികൾ", "People"),
+    QuickPanelSpec("tasks", "ടാസ്ക്കുകൾ", "Tasks"),
+    QuickPanelSpec("weather", "കാലാവസ്ഥ", "Weather"),
+    QuickPanelSpec("tools", "ടൂളുകൾ", "Tools"),
+    QuickPanelSpec("clipboard", "ക്ലിപ്പ്", "Clips"),
+    QuickPanelSpec("reminders", "ഓർമ്മ", "Reminders")
 )
 
 private val panelGlassTop = Color(0xFF525654).copy(alpha = 0.62f)
@@ -141,7 +141,8 @@ fun QuickEdgePanelOverlay(
     isOpen: Boolean,
     onOpen: () -> Unit,
     onClose: () -> Unit,
-    onOpenAllApps: () -> Unit
+    onOpenAllApps: () -> Unit,
+    isAppEnglish: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
@@ -256,7 +257,7 @@ fun QuickEdgePanelOverlay(
                     }
                 }
             } catch (_: Exception) {
-                Toast.makeText(context, "Contact read cheyyan pattiyilla", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (isAppEnglish) "Could not read contact" else "Contact read cheyyan pattiyilla", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -371,7 +372,7 @@ fun QuickEdgePanelOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "ത്വരിത\nഗമന\nജാലകം",
+                        text = if (isAppEnglish) "Quick\nEdge\nPanel" else "ത്വരിത\nഗമന\nജാലകം",
                         fontSize = 11.sp,
                         lineHeight = 13.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -386,7 +387,7 @@ fun QuickEdgePanelOverlay(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = activeSpec.ml,
+                        text = if (isAppEnglish) activeSpec.en else activeSpec.ml,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = panelTextSoft,
@@ -403,7 +404,7 @@ fun QuickEdgePanelOverlay(
                                 .border(0.6.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Text("തിരുത്തൽ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = panelTextWhite)
+                            Text(if (isAppEnglish) "Editing" else "തിരുത്തൽ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = panelTextWhite)
                         }
                     }
 
@@ -443,7 +444,8 @@ fun QuickEdgePanelOverlay(
                                     panelPackages = list
                                     repository.saveQuickPanelPackages(list)
                                 },
-                                onAddClick = { showAddAppDialog = true }
+                                onAddClick = { showAddAppDialog = true },
+                                isAppEnglish = isAppEnglish
                             )
                             "people" -> QuickPeopleBody(
                                 people = people,
@@ -462,16 +464,19 @@ fun QuickEdgePanelOverlay(
                                     people = updated
                                     repository.saveQuickPanelPeople(updated)
                                 },
-                                onAddClick = { showAddPersonDialog = true }
+                                onAddClick = { showAddPersonDialog = true },
+                                isAppEnglish = isAppEnglish
                             )
                             "tasks" -> QuickTasksBody(
                                 context = context,
                                 installedApps = installedApps,
-                                onLaunched = onClose
+                                onLaunched = onClose,
+                                isAppEnglish = isAppEnglish
                             )
                             "weather" -> QuickWeatherBody(
                                 weather = weather,
                                 onRefresh = { weatherRefreshTick++ },
+                                isAppEnglish = isAppEnglish,
                                 onOpenWeather = {
                                     val wi = Intent(Intent.ACTION_MAIN).apply {
                                         addCategory(Intent.CATEGORY_APP_WEATHER)
@@ -495,10 +500,11 @@ fun QuickEdgePanelOverlay(
                             "tools" -> QuickToolsBody(
                                 azimuthDeg = azimuthDeg,
                                 torchOn = torchOn,
+                                isAppEnglish = isAppEnglish,
                                 onToggleTorch = {
                                     val next = !torchOn
                                     if (toggleQuickTorch(context, next)) torchOn = next
-                                    else Toast.makeText(context, "ടോർച്ച് ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
+                                    else Toast.makeText(context, if (isAppEnglish) "Torch unavailable" else "ടോർച്ച് ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
                                 }
                             )
                             "clipboard" -> QuickClipboardBody(
@@ -511,14 +517,15 @@ fun QuickEdgePanelOverlay(
                                         clipItems = updated
                                         repository.saveQuickPanelClipboard(updated)
                                     } else {
-                                        Toast.makeText(context, "ക്ലിപ്പ്ബോർഡ് ശൂന്യമാണ്", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, if (isAppEnglish) "Clipboard is empty" else "ക്ലിപ്പ്ബോർഡ് ശൂന്യമാണ്", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onCopy = { text ->
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText("Copied", text))
-                                    Toast.makeText(context, "പകർത്തി", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, if (isAppEnglish) "Copied" else "പകർത്തി", Toast.LENGTH_SHORT).show()
                                 },
+                                isAppEnglish = isAppEnglish,
                                 onRemove = { text ->
                                     val updated = clipItems.filterNot { it == text }
                                     clipItems = updated
@@ -538,7 +545,8 @@ fun QuickEdgePanelOverlay(
                                     reminders = updated
                                     repository.saveQuickPanelReminders(updated)
                                 },
-                                onAddClick = { showAddReminderDialog = true }
+                                onAddClick = { showAddReminderDialog = true },
+                                isAppEnglish = isAppEnglish
                             )
                         }
                     }
@@ -600,7 +608,7 @@ fun QuickEdgePanelOverlay(
                         ) {
                             Icon(
                                 imageVector = if (isEditing) Icons.Outlined.Check else Icons.Outlined.Edit,
-                                contentDescription = "തിരുത്തുക",
+                                contentDescription = if (isAppEnglish) "Edit" else "തിരുത്തുക",
                                 tint = panelTextWhite,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -634,7 +642,8 @@ fun QuickEdgePanelOverlay(
                 isEditing = true
                 if (!isOpen) onOpen()
             },
-            onDismiss = { showPanelsSelector = false }
+            onDismiss = { showPanelsSelector = false },
+            isAppEnglish = isAppEnglish
         )
     }
 
@@ -654,12 +663,12 @@ fun QuickEdgePanelOverlay(
             containerColor = palette.cardSurface,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ആപ്പ് ചേർക്കുക", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                    Text(if (isAppEnglish) "Add App" else "ആപ്പ് ചേർക്കുക", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        placeholder = { Text("ആപ്പ് തിരയുക...", fontSize = 13.sp, color = palette.textSecondary) },
+                        placeholder = { Text(if (isAppEnglish) "Search app..." else "ആപ്പ് തിരയുക...", fontSize = 13.sp, color = palette.textSecondary) },
                         leadingIcon = { Icon(Icons.Outlined.Search, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (query.isNotEmpty()) {
@@ -689,16 +698,16 @@ fun QuickEdgePanelOverlay(
                                 try { app.icon?.toBitmap(96, 96)?.asImageBitmap() } catch (_: Exception) { null }
                             }
                             if (bmp != null) {
-                                Image(bmp, app.malayalamLabel, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                                Image(bmp, if (isAppEnglish) app.label else app.malayalamLabel, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
                                 Spacer(Modifier.width(12.dp))
                             }
-                            Text(app.malayalamLabel, fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (isAppEnglish) app.label else app.malayalamLabel, fontSize = 14.sp, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAddAppDialog = false }) { Text("അടയ്ക്കുക", color = palette.accent) }
+                TextButton(onClick = { showAddAppDialog = false }) { Text(if (isAppEnglish) "Close" else "അടയ്ക്കുക", color = palette.accent) }
             }
         )
     }
@@ -709,7 +718,7 @@ fun QuickEdgePanelOverlay(
         AlertDialog(
             onDismissRequest = { showAddPersonDialog = false },
             containerColor = palette.cardSurface,
-            title = { Text("വ്യക്തിയെ ചേർക്കുക", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
+            title = { Text(if (isAppEnglish) "Add Person" else "വ്യക്തിയെ ചേർക്കുക", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -717,7 +726,7 @@ fun QuickEdgePanelOverlay(
                             try {
                                 contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
                             } catch (_: Exception) {
-                                Toast.makeText(context, "Contacts ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, if (isAppEnglish) "Contacts unavailable" else "Contacts ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
@@ -725,10 +734,10 @@ fun QuickEdgePanelOverlay(
                     ) {
                         Icon(Icons.Outlined.Person, null, tint = palette.badgeText, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Contacts-ൽ നിന്ന് തിരഞ്ഞെടുക്കുക", color = palette.badgeText, fontSize = 12.sp)
+                        Text(if (isAppEnglish) "Pick from Contacts" else "Contacts-ൽ നിന്ന് തിരഞ്ഞെടുക്കുക", color = palette.badgeText, fontSize = 12.sp)
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("പേര്") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, singleLine = true, label = { Text("ഫോൺ നമ്പർ") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(if (isAppEnglish) "Name" else "പേര്") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, singleLine = true, label = { Text(if (isAppEnglish) "Phone Number" else "ഫോൺ നമ്പർ") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -739,26 +748,26 @@ fun QuickEdgePanelOverlay(
                         repository.saveQuickPanelPeople(updated)
                         showAddPersonDialog = false
                     }
-                }) { Text("സേവ്", color = palette.accent, fontWeight = FontWeight.Bold) }
+                }) { Text(if (isAppEnglish) "Save" else "സേവ്", color = palette.accent, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddPersonDialog = false }) { Text("വേണ്ട", color = palette.textSecondary) }
+                TextButton(onClick = { showAddPersonDialog = false }) { Text(if (isAppEnglish) "Cancel" else "വേണ്ട", color = palette.textSecondary) }
             }
         )
     }
 
     if (showAddReminderDialog) {
         var text by remember { mutableStateOf("") }
-        var due by remember { mutableStateOf("ഇന്ന്") }
+        var due by remember(isAppEnglish) { mutableStateOf(if (isAppEnglish) "Today" else "ഇന്ന്") }
         AlertDialog(
             onDismissRequest = { showAddReminderDialog = false },
             containerColor = palette.cardSurface,
-            title = { Text("പുതിയ ഓർമ്മക്കുറിപ്പ്", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
+            title = { Text(if (isAppEnglish) "New Reminder" else "പുതിയ ഓർമ്മക്കുറിപ്പ്", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("ഓർമ്മക്കുറിപ്പ്") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text(if (isAppEnglish) "Reminder" else "ഓർമ്മക്കുറിപ്പ്") }, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("ഇന്ന്", "നാളെ", "പിന്നീട്").forEach { tag ->
+                        (if (isAppEnglish) listOf("Today", "Tomorrow", "Later") else listOf("ഇന്ന്", "നാളെ", "പിന്നീട്")).forEach { tag ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (due == tag) palette.accent else palette.background,
@@ -778,10 +787,10 @@ fun QuickEdgePanelOverlay(
                         repository.saveQuickPanelReminders(updated)
                         showAddReminderDialog = false
                     }
-                }) { Text("സേവ്", color = palette.accent, fontWeight = FontWeight.Bold) }
+                }) { Text(if (isAppEnglish) "Save" else "സേവ്", color = palette.accent, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddReminderDialog = false }) { Text("വേണ്ട", color = palette.textSecondary) }
+                TextButton(onClick = { showAddReminderDialog = false }) { Text(if (isAppEnglish) "Cancel" else "വേണ്ട", color = palette.textSecondary) }
             }
         )
     }
@@ -794,7 +803,8 @@ private fun QuickAppsBody(
     onLaunch: (AppInfo) -> Unit,
     onRemove: (String) -> Unit,
     onMove: (Int, Int) -> Unit,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    isAppEnglish: Boolean = false
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -812,7 +822,7 @@ private fun QuickAppsBody(
                         try { app.icon?.toBitmap(108, 108)?.asImageBitmap() } catch (_: Exception) { null }
                     }
                     if (bmp != null) {
-                        Image(bmp, app.malayalamLabel, Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)))
+                        Image(bmp, if (isAppEnglish) app.label else app.malayalamLabel, Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)))
                     }
                     if (isEditing) {
                         Box(
@@ -829,7 +839,7 @@ private fun QuickAppsBody(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = app.malayalamLabel,
+                    text = if (isAppEnglish) app.label else app.malayalamLabel,
                     fontSize = 10.sp,
                     fontWeight = if (isEditing) FontWeight.SemiBold else FontWeight.Normal,
                     color = panelTextWhite,
@@ -881,9 +891,9 @@ private fun QuickAppsBody(
                 Box(
                     modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(panelTileBg).clickable(onClick = onAddClick),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Outlined.Add, "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(22.dp)) }
+                ) { Icon(Icons.Outlined.Add, if (isAppEnglish) "Add" else "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(22.dp)) }
                 Spacer(Modifier.height(2.dp))
-                Text("ചേർക്കുക", fontSize = 10.sp, color = panelTextSoft, maxLines = 1)
+                Text(if (isAppEnglish) "Add" else "ചേർക്കുക", fontSize = 10.sp, color = panelTextSoft, maxLines = 1)
             }
         }
     }
@@ -895,7 +905,8 @@ private fun QuickPeopleBody(
     isEditing: Boolean,
     onCall: (QuickPanelPerson) -> Unit,
     onRemove: (String) -> Unit,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    isAppEnglish: Boolean = false
 ) {
     val avatarColors = listOf(Color(0xFF4F81BD), Color(0xFFC0504D), Color(0xFF54A876), Color(0xFFD4942A), Color(0xFF8064A2))
     LazyColumn(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -925,31 +936,31 @@ private fun QuickPeopleBody(
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onAddClick), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Add, "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Outlined.Add, if (isAppEnglish) "Add" else "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("ചേർക്കുക", fontSize = 10.sp, color = panelTextSoft)
+                Text(if (isAppEnglish) "Add" else "ചേർക്കുക", fontSize = 10.sp, color = panelTextSoft)
             }
         }
     }
 }
 
 @Composable
-private fun QuickTasksBody(context: Context, installedApps: List<AppInfo>, onLaunched: () -> Unit) {
+private fun QuickTasksBody(context: Context, installedApps: List<AppInfo>, onLaunched: () -> Unit, isAppEnglish: Boolean = false) {
     val tasks = listOf(
-        Triple("event", "ഇവന്റ്", Color(0xFF2EA396)),
-        Triple("alarm", "അലാറം", Color(0xFFF2A900)),
-        Triple("camera", "ക്യാമറ", Color(0xFF6B7CFF)),
-        Triple("voice", "വോയ്സ്", Color(0xFFE53935)),
-        Triple("note", "നോട്ട്", Color(0xFFF5C443)),
-        Triple("contact", "കോൺടാക്റ്റ്", Color(0xFFD84315))
+        Triple("event", if (isAppEnglish) "Event" else "ഇവന്റ്", Color(0xFF2EA396)),
+        Triple("alarm", if (isAppEnglish) "Alarm" else "അലാറം", Color(0xFFF2A900)),
+        Triple("camera", if (isAppEnglish) "Camera" else "ക്യാമറ", Color(0xFF6B7CFF)),
+        Triple("voice", if (isAppEnglish) "Voice" else "വോയ്സ്", Color(0xFFE53935)),
+        Triple("note", if (isAppEnglish) "Note" else "നോട്ട്", Color(0xFFF5C443)),
+        Triple("contact", if (isAppEnglish) "Contact" else "കോൺടാക്റ്റ്", Color(0xFFD84315))
     )
     LazyColumn(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(tasks, key = { it.first }) { (key, label, dot) ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                    launchQuickTask(context, key, installedApps)
+                    launchQuickTask(context, key, installedApps, isAppEnglish)
                     onLaunched()
                 }.padding(vertical = 2.dp)
             ) {
@@ -974,7 +985,7 @@ private fun QuickTasksBody(context: Context, installedApps: List<AppInfo>, onLau
 }
 
 @Composable
-private fun QuickWeatherBody(weather: WeatherState, onRefresh: () -> Unit, onOpenWeather: () -> Unit) {
+private fun QuickWeatherBody(weather: WeatherState, onRefresh: () -> Unit, onOpenWeather: () -> Unit, isAppEnglish: Boolean = false) {
     Column(
         modifier = Modifier.fillMaxSize().clickable(onClick = onOpenWeather).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -994,12 +1005,12 @@ private fun QuickWeatherBody(weather: WeatherState, onRefresh: () -> Unit, onOpe
             Icon(Icons.Outlined.Refresh, null, tint = panelTextWhite, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.height(5.dp))
-        Text("തുറക്കാം", fontSize = 9.5.sp, color = panelTextSoft)
+        Text(if (isAppEnglish) "Open" else "തുറക്കാം", fontSize = 9.5.sp, color = panelTextSoft)
     }
 }
 
 @Composable
-private fun QuickToolsBody(azimuthDeg: Float, torchOn: Boolean, onToggleTorch: () -> Unit) {
+private fun QuickToolsBody(azimuthDeg: Float, torchOn: Boolean, onToggleTorch: () -> Unit, isAppEnglish: Boolean = false) {
     val dir = when (((azimuthDeg + 22.5f) / 45f).toInt() % 8) {
         0 -> "N"; 1 -> "NE"; 2 -> "E"; 3 -> "SE"; 4 -> "S"; 5 -> "SW"; 6 -> "W"; else -> "NW"
     }
@@ -1011,25 +1022,25 @@ private fun QuickToolsBody(azimuthDeg: Float, torchOn: Boolean, onToggleTorch: (
                 contentAlignment = Alignment.Center
             ) { QuickSimpleBadgeIcon("torch", if (torchOn) Color(0xFF1F1F1F) else panelTextWhite) }
             Spacer(Modifier.height(5.dp))
-            Text(if (torchOn) "ഓൺ" else "ടോർച്ച്", fontSize = 10.sp, color = panelTextWhite)
+            Text(if (torchOn) (if (isAppEnglish) "On" else "ഓൺ") else (if (isAppEnglish) "Torch" else "ടോർച്ച്"), fontSize = 10.sp, color = panelTextWhite)
         }
     }
 }
 
 @Composable
-private fun QuickClipboardBody(items: List<String>, isEditing: Boolean, onRefresh: () -> Unit, onCopy: (String) -> Unit, onRemove: (String) -> Unit) {
+private fun QuickClipboardBody(items: List<String>, isEditing: Boolean, onRefresh: () -> Unit, onCopy: (String) -> Unit, onRemove: (String) -> Unit, isAppEnglish: Boolean = false) {
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(shape = RoundedCornerShape(10.dp), color = panelTileBg, modifier = Modifier.fillMaxWidth().clickable(onClick = onRefresh)) {
             Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Refresh, null, tint = panelTextWhite, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(3.dp))
-                Text("എടുക്കൂ", fontSize = 10.sp, color = panelTextWhite)
+                Text(if (isAppEnglish) "Paste" else "എടുക്കൂ", fontSize = 10.sp, color = panelTextWhite)
             }
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (items.isEmpty()) {
-                item { Text("ശൂന്യമാണ്", fontSize = 10.sp, color = panelTextSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) }
+                item { Text(if (isAppEnglish) "Empty" else "ശൂന്യമാണ്", fontSize = 10.sp, color = panelTextSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) }
             }
             items(items, key = { it }) { snippet ->
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(panelTileBg).clickable { if (isEditing) onRemove(snippet) else onCopy(snippet) }.padding(7.dp)) {
@@ -1042,17 +1053,18 @@ private fun QuickClipboardBody(items: List<String>, isEditing: Boolean, onRefres
 }
 
 @Composable
-private fun QuickRemindersBody(items: List<QuickPanelReminder>, isEditing: Boolean, onToggleDone: (String) -> Unit, onRemove: (String) -> Unit, onAddClick: () -> Unit) {
+private fun QuickRemindersBody(items: List<QuickPanelReminder>, isEditing: Boolean, onToggleDone: (String) -> Unit, onRemove: (String) -> Unit, onAddClick: () -> Unit, isAppEnglish: Boolean = false) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val groups = listOf("ഇന്ന്", "നാളെ", "പിന്നീട്", "Today", "Tomorrow", "Upcoming")
-        groups.forEach { grp ->
-            val rows = items.filter { it.dueLabel == grp }
+        val buckets = listOf(
+            Triple("today", if (isAppEnglish) "Today" else "ഇന്ന്", setOf("ഇന്ന്", "Today")),
+            Triple("tomorrow", if (isAppEnglish) "Tomorrow" else "നാളെ", setOf("നാളെ", "Tomorrow")),
+            Triple("later", if (isAppEnglish) "Later" else "പിന്നീട്", setOf("പിന്നീട്", "Later", "Upcoming"))
+        )
+        buckets.forEach { (key, title, matches) ->
+            val rows = items.filter { it.dueLabel in matches }
             if (rows.isNotEmpty()) {
-                item(key = "hdr_$grp") {
-                    Text(
-                        text = when (grp) { "Today" -> "ഇന്ന്"; "Tomorrow" -> "നാളെ"; "Upcoming" -> "പിന്നീട്"; else -> grp },
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9EC0FF)
-                    )
+                item(key = "hdr_$key") {
+                    Text(text = title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9EC0FF))
                 }
                 items(rows, key = { it.id }) { rem ->
                     Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(panelTileBg).clickable { if (isEditing) onRemove(rem.id) else onToggleDone(rem.id) }.padding(7.dp)) {
@@ -1065,10 +1077,10 @@ private fun QuickRemindersBody(items: List<QuickPanelReminder>, isEditing: Boole
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(panelTileBg).clickable(onClick = onAddClick), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Add, "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Add, if (isAppEnglish) "Add" else "ചേർക്കുക", tint = panelTextWhite, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("ചേർക്കുക", fontSize = 9.sp, color = panelTextSoft)
+                Text(if (isAppEnglish) "Add" else "ചേർക്കുക", fontSize = 9.sp, color = panelTextSoft)
             }
         }
     }
@@ -1082,13 +1094,14 @@ private fun PanelsSelectorModal(
     accentColor: Color,
     onTogglePanel: (String) -> Unit,
     onEditApps: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isAppEnglish: Boolean = false
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0A)).systemBarsPadding().padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("‹  പാനലുകൾ", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.clickable(onClick = onDismiss))
-                TextButton(onClick = onDismiss) { Text("കഴിഞ്ഞു", color = accentColor, fontWeight = FontWeight.Bold) }
+                Text(if (isAppEnglish) "‹  Panels" else "‹  പാനലുകൾ", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.clickable(onClick = onDismiss))
+                TextButton(onClick = onDismiss) { Text(if (isAppEnglish) "Done" else "കഴിഞ്ഞു", color = accentColor, fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(14.dp))
             Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF18191C)).padding(vertical = 20.dp)) {
@@ -1110,17 +1123,17 @@ private fun PanelsSelectorModal(
                                 if (checked) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(spec.ml, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (isAppEnglish) spec.en else spec.ml, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(12.dp))
                             Box(
                                 modifier = Modifier.width(86.dp).height(344.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF040404)).padding(horizontal = 7.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.TopCenter
                             ) {
-                                PanelMiniPreview(panelId = spec.id, panelApps = panelApps, weather = weather)
+                                PanelMiniPreview(panelId = spec.id, panelApps = panelApps, weather = weather, isAppEnglish = isAppEnglish)
                             }
                             if (spec.id == "apps") {
                                 Spacer(Modifier.height(8.dp))
-                                Text("തിരുത്തുക", fontSize = 12.sp, color = Color(0xFF6EA1FF), fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onEditApps))
+                                Text(if (isAppEnglish) "Edit" else "തിരുത്തുക", fontSize = 12.sp, color = Color(0xFF6EA1FF), fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onEditApps))
                             }
                         }
                     }
@@ -1128,7 +1141,7 @@ private fun PanelsSelectorModal(
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "വേണ്ട പാനലുകൾ tick (✓) ചെയ്ത് തിരഞ്ഞെടുക്കാം. താഴെയുള്ള മെറ്റൽ വീൽ തിരിച്ച് (അല്ലെങ്കിൽ ടാപ്പ് ചെയ്ത്) പാനലുകൾ വേഗം മാറാം.",
+                text = if (isAppEnglish) "Tick (✓) the panels you want. Spin (or tap) the metal wheel below to switch panels quickly." else "വേണ്ട പാനലുകൾ tick (✓) ചെയ്ത് തിരഞ്ഞെടുക്കാം. താഴെയുള്ള മെറ്റൽ വീൽ തിരിച്ച് (അല്ലെങ്കിൽ ടാപ്പ് ചെയ്ത്) പാനലുകൾ വേഗം മാറാം.",
                 fontSize = 12.sp,
                 color = Color(0xFFA0A3A8),
                 lineHeight = 18.sp,
@@ -1139,7 +1152,7 @@ private fun PanelsSelectorModal(
 }
 
 @Composable
-private fun PanelMiniPreview(panelId: String, panelApps: List<AppInfo>, weather: WeatherState) {
+private fun PanelMiniPreview(panelId: String, panelApps: List<AppInfo>, weather: WeatherState, isAppEnglish: Boolean = false) {
     when (panelId) {
         "apps" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
             val topApps = panelApps.take(2)
@@ -1217,17 +1230,17 @@ private fun PanelMiniPreview(panelId: String, panelApps: List<AppInfo>, weather:
             MiniClipboardCard(2, Modifier.weight(1f).fillMaxWidth())
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize().padding(top = 4.dp)) {
-            Text("ഇന്ന്", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            MiniReminderPreviewCard("പേപ്പർ റീസൈക്കിൾ", "വീട്ടിലെത്തുമ്പോൾ", Color(0xFF2E3136))
-            MiniReminderPreviewCard("വാതിലുകൾ അടയ്ക്കാം", "11:00 PM", Color(0xFF2E3136))
+            Text(if (isAppEnglish) "Today" else "ഇന്ന്", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            MiniReminderPreviewCard(if (isAppEnglish) "Recycle paper" else "പേപ്പർ റീസൈക്കിൾ", if (isAppEnglish) "When home" else "വീട്ടിലെത്തുമ്പോൾ", Color(0xFF2E3136))
+            MiniReminderPreviewCard(if (isAppEnglish) "Lock doors" else "വാതിലുകൾ അടയ്ക്കാം", "11:00 PM", Color(0xFF2E3136))
             Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(0xFF1E2024)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("example.com", fontSize = 6.5.sp, color = Color.White, maxLines = 1)
                 MiniPinwheelThumb(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(4.dp)))
             }
             Spacer(Modifier.height(4.dp))
-            Text("വരാനിരിക്കുന്നവ", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            MiniReminderPreviewCard("ടീം മീറ്റിംഗ്", "6:30 AM", Color(0xFF2E3136))
-            MiniReminderPreviewCard("വീഡിയോ 6:12", "8:00 PM", Color(0xFF2E3136))
+            Text(if (isAppEnglish) "Upcoming" else "വരാനിരിക്കുന്നവ", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MiniReminderPreviewCard(if (isAppEnglish) "Team meeting" else "ടീം മീറ്റിംഗ്", "6:30 AM", Color(0xFF2E3136))
+            MiniReminderPreviewCard(if (isAppEnglish) "Video 6:12" else "വീഡിയോ 6:12", "8:00 PM", Color(0xFF2E3136))
         }
     }
 }
@@ -1499,7 +1512,7 @@ private fun QuickSimpleBadgeIcon(kind: String, color: Color) {
     }
 }
 
-private fun launchQuickTask(context: Context, key: String, installedApps: List<AppInfo>) {
+private fun launchQuickTask(context: Context, key: String, installedApps: List<AppInfo>, isAppEnglish: Boolean = false) {
     try {
         when (key) {
             "event" -> context.startActivity(Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1512,12 +1525,12 @@ private fun launchQuickTask(context: Context, key: String, installedApps: List<A
                     ?: installedApps.firstOrNull { it.label.lowercase(Locale.ROOT).contains("note") }?.packageName
                 val li = pkg?.let { context.packageManager.getLaunchIntentForPackage(it) }
                 if (li != null) context.startActivity(li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                else Toast.makeText(context, "Notes ആപ്പ് കണ്ടില്ല", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(context, if (isAppEnglish) "Notes app not found" else "Notes ആപ്പ് കണ്ടില്ല", Toast.LENGTH_SHORT).show()
             }
             "contact" -> context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     } catch (_: Exception) {
-        Toast.makeText(context, "ഈ ആക്ഷൻ ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (isAppEnglish) "Action unavailable" else "ഈ ആക്ഷൻ ലഭ്യമല്ല", Toast.LENGTH_SHORT).show()
     }
 }
 

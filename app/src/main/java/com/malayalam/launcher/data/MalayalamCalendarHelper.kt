@@ -5,6 +5,8 @@ import com.malayalam.launcher.model.HolidayItem
 import com.malayalam.launcher.model.UpcomingHoliday
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.time.temporal.ChronoUnit
 import kotlin.math.floor
 
@@ -204,5 +206,66 @@ object MalayalamCalendarHelper {
             val daysUntil = ChronoUnit.DAYS.between(today, target)
             UpcomingHoliday(item, daysUntil)
         }.sortedBy { it.daysLeft }.take(2)
+    }
+
+    private val malayalamMonthsEn = listOf(
+        "Chingam", "Kanni", "Thulam", "Vrishchikam", "Dhanu", "Makaram",
+        "Kumbham", "Meenam", "Medam", "Idavam", "Mithunam", "Karkidakam"
+    )
+
+    private val nakshatrasEn = listOf(
+        "Ashwathi", "Bharani", "Karthika", "Rohini", "Makayiram", "Thiruvathira",
+        "Punartham", "Pooyam", "Ayilyam", "Makam", "Pooram", "Uthram",
+        "Atham", "Chithira", "Chothi", "Vishakham", "Anizham", "Thrikketta",
+        "Moolam", "Pooradam", "Uthradam", "Thiruvonam", "Avittam", "Chathayam",
+        "Pooruruttathi", "Uthrattathi", "Revathi"
+    )
+
+    fun formatGregorianEnglish(date: LocalDate): String {
+        return date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))
+    }
+
+    fun getKollavarshamEnglishString(date: LocalDate): String {
+        val anchor = LocalDate.of(2026, 8, 17)
+        val daysFromAnchor = ChronoUnit.DAYS.between(anchor, date).toInt()
+        val yearOffset = floor(daysFromAnchor / 365.25).toInt()
+        val kollamYear = 1202 + yearOffset
+        val yearStart = anchor.plusDays((yearOffset * 365.25).toLong())
+        var dayInYear = ChronoUnit.DAYS.between(yearStart, date).toInt()
+        if (dayInYear < 0) dayInYear += 365
+
+        val monthLengths = listOf(31, 31, 30, 30, 29, 30, 30, 31, 31, 32, 31, 30)
+        var mIdx = 0
+        var rem = dayInYear
+        while (mIdx < 11 && rem >= monthLengths[mIdx]) {
+            rem -= monthLengths[mIdx]
+            mIdx++
+        }
+        val malDay = rem + 1
+        val malMonth = malayalamMonthsEn[mIdx]
+
+        val refDate = LocalDate.of(2026, 12, 15)
+        val diffDays = ChronoUnit.DAYS.between(refDate, date).toDouble()
+        val rawIdx = ((12.0 + diffDays * (27.0 / 27.321661)).toInt() % 27 + 27) % 27
+        val nakshatra = nakshatrasEn[rawIdx]
+
+        return "$malMonth $malDay, $kollamYear · $nakshatra"
+    }
+
+    fun getHolidayEnglishDescription(holidayId: String, fallback: String): String = when (holidayId) {
+        "new_year" -> "The first day of the Gregorian calendar year, celebrated worldwide with gatherings and festivities."
+        "republic_day" -> "Commemorates the day the Constitution of India came into effect on 26 January 1950, marked by flag hoisting and parades."
+        "vishu" -> "Kerala's traditional agricultural new year and festival of prosperity, celebrated with Vishukkani, Vishukkaineettam, and Vishusadya."
+        "independence_day" -> "Marks India's independence on 15 August 1947 with national celebrations across the country."
+        "onam" -> "The most important day of Onam, Kerala's national festival, celebrated globally with Athappookkalam, Onakkodi, and Onasadya."
+        "saudi_national_day" -> "Marks the unification of Saudi Arabia with a public holiday and celebrations across the Kingdom."
+        "gandhi_jayanti" -> "Birthday of Mahatma Gandhi, observed across India with remembrance events and community service."
+        "christmas" -> "Celebrates the birth of Jesus Christ with Christmas trees, star lanterns, midnight mass, cake, and family feasts worldwide."
+        "st_stephens_day" -> "Observed on December 26, the day after Christmas, as a public holiday in Italy, Ireland, and several European countries (Boxing Day in the UK)."
+        else -> fallback
+    }
+
+    fun cleanCountryNameEnglish(raw: String): String {
+        return raw.replace(Regex("\\s*\\([^\\)]*[\\u0D00-\\u0D7F][^\\)]*\\)"), "").trim()
     }
 }

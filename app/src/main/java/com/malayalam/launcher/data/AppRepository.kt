@@ -362,16 +362,16 @@ class AppRepository(private val context: Context) {
         return firstInstalled(listOf("com.sec.android.app.camera", "com.google.android.GoogleCamera", "com.android.camera", "com.oneplus.camera", "com.oplus.camera"))
     }
 
-    private fun resolvePaymentApp(): Pair<String, String>? {
+    private fun resolvePaymentApp(isEnglish: Boolean = false): Pair<String, String>? {
         val payApps = listOf(
-            "com.google.android.apps.nbu.paisa.user" to "ഗൂഗിൾ പേ",
-            "com.phonepe.app" to "ഫോൺപേ",
-            "com.dreamplug.androidapp" to "ക്രെഡ്",
-            "net.one97.paytm" to "പേടിഎം"
+            Triple("com.google.android.apps.nbu.paisa.user", "ഗൂഗിൾ പേ", "Google Pay"),
+            Triple("com.phonepe.app", "ഫോൺപേ", "PhonePe"),
+            Triple("com.dreamplug.androidapp", "ക്രെഡ്", "CRED"),
+            Triple("net.one97.paytm", "പേടിഎം", "Paytm")
         )
         val pm = context.packageManager
-        for ((pkg, title) in payApps) {
-            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg to title
+        for ((pkg, mlTitle, enTitle) in payApps) {
+            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg to (if (isEnglish) enTitle else mlTitle)
         }
         return null
     }
@@ -425,7 +425,8 @@ class AppRepository(private val context: Context) {
 
     fun getResolvedShortcuts(
         mode: com.malayalam.launcher.model.ShortcutMode,
-        installedApps: List<AppInfo>
+        installedApps: List<AppInfo>,
+        isEnglish: Boolean = isAppEnglish()
     ): List<com.malayalam.launcher.model.ResolvedShortcut> {
         val pm = context.packageManager
         fun makeSlot(id: String, title: String, iconKey: String, autoPkg: String?): com.malayalam.launcher.model.ResolvedShortcut {
@@ -437,7 +438,7 @@ class AppRepository(private val context: Context) {
                     pm.getApplicationLabel(pm.getApplicationInfo(customPkg, 0)).toString()
                 } catch (_: Exception) { title }
                 val customMl = prefs.getString("custom_ml_$customPkg", null)
-                val resolvedTitle = app?.malayalamLabel ?: if (!customMl.isNullOrBlank()) customMl else toMalayalamLabel(rawLabel)
+                val resolvedTitle = if (isEnglish) rawLabel else (app?.malayalamLabel ?: if (!customMl.isNullOrBlank()) customMl else toMalayalamLabel(rawLabel))
                 val resolvedKey = resolveIconKeyForApp(customPkg, rawLabel)
                 val drawable = app?.icon ?: try { pm.getApplicationIcon(customPkg) } catch (_: Exception) { null }
                 return com.malayalam.launcher.model.ResolvedShortcut(slot, resolvedTitle, resolvedKey, customPkg, false, drawable)
@@ -446,35 +447,35 @@ class AppRepository(private val context: Context) {
                 val app = installedApps.firstOrNull { it.packageName == autoPkg }
                 return com.malayalam.launcher.model.ResolvedShortcut(slot, title, iconKey, autoPkg, false, app?.icon)
             }
-            return com.malayalam.launcher.model.ResolvedShortcut(slot, "ചേർക്കുക", "add", null, true, null)
+            return com.malayalam.launcher.model.ResolvedShortcut(slot, if (isEnglish) "Add" else "ചേർക്കുക", "add", null, true, null)
         }
         return when (mode) {
             com.malayalam.launcher.model.ShortcutMode.MINIMAL -> {
-                val pay = resolvePaymentApp()
+                val pay = resolvePaymentApp(isEnglish)
                 listOf(
-                    makeSlot("min_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
-                    makeSlot("min_msg", "മെസേജുകൾ", "messages", resolveDefaultSms()),
-                    makeSlot("min_browser", "ബ്രൗസർ", "browser", resolveDefaultBrowser()),
-                    makeSlot("min_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
-                    makeSlot("min_pay", pay?.second ?: "ചേർക്കുക", if (pay != null) "payment" else "add", pay?.first),
-                    makeSlot("min_extra", "ചേർക്കുക", "add", null)
+                    makeSlot("min_phone", if (isEnglish) "Phone" else "ഫോൺ", "phone", resolveDefaultDialer()),
+                    makeSlot("min_msg", if (isEnglish) "Messages" else "മെസേജുകൾ", "messages", resolveDefaultSms()),
+                    makeSlot("min_browser", if (isEnglish) "Browser" else "ബ്രൗസർ", "browser", resolveDefaultBrowser()),
+                    makeSlot("min_camera", if (isEnglish) "Camera" else "ക്യാമറ", "camera", resolveDefaultCamera()),
+                    makeSlot("min_pay", pay?.second ?: (if (isEnglish) "Add" else "ചേർക്കുക"), if (pay != null) "payment" else "add", pay?.first),
+                    makeSlot("min_extra", if (isEnglish) "Add" else "ചേർക്കുക", "add", null)
                 )
             }
             com.malayalam.launcher.model.ShortcutMode.BUSINESS -> listOf(
-                makeSlot("biz_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
-                makeSlot("biz_msg", "മെസേജുകൾ", "messages", resolveDefaultSms()),
-                makeSlot("biz_notes", "നോട്ട്പാഡ്", "notepad", resolveNotepadPackage(installedApps)),
-                makeSlot("biz_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
-                makeSlot("biz_w4b", "WA ബിസിനസ്", "whatsapp", "com.whatsapp.w4b"),
-                makeSlot("biz_gmail", "ജിമെയിൽ", "gmail", "com.google.android.gm")
+                makeSlot("biz_phone", if (isEnglish) "Phone" else "ഫോൺ", "phone", resolveDefaultDialer()),
+                makeSlot("biz_msg", if (isEnglish) "Messages" else "മെസേജുകൾ", "messages", resolveDefaultSms()),
+                makeSlot("biz_notes", if (isEnglish) "Notes" else "നോട്ട്പാഡ്", "notepad", resolveNotepadPackage(installedApps)),
+                makeSlot("biz_camera", if (isEnglish) "Camera" else "ക്യാമറ", "camera", resolveDefaultCamera()),
+                makeSlot("biz_w4b", if (isEnglish) "WA Business" else "WA ബിസിനസ്", "whatsapp", "com.whatsapp.w4b"),
+                makeSlot("biz_gmail", if (isEnglish) "Gmail" else "ജിമെയിൽ", "gmail", "com.google.android.gm")
             )
             com.malayalam.launcher.model.ShortcutMode.SOCIAL -> listOf(
-                makeSlot("soc_phone", "ഫോൺ", "phone", resolveDefaultDialer()),
-                makeSlot("soc_camera", "ക്യാമറ", "camera", resolveDefaultCamera()),
-                makeSlot("soc_wa", "വാട്ട്‌സ്ആപ്പ്", "whatsapp", "com.whatsapp"),
-                makeSlot("soc_fb", "ഫേസ്ബുക്ക്", "facebook", firstInstalled(listOf("com.facebook.katana", "com.facebook.lite"))),
-                makeSlot("soc_yt", "യൂട്യൂബ്", "youtube", "com.google.android.youtube"),
-                makeSlot("soc_ig", "ഇൻസ്റ്റാഗ്രാം", "instagram", "com.instagram.android")
+                makeSlot("soc_phone", if (isEnglish) "Phone" else "ഫോൺ", "phone", resolveDefaultDialer()),
+                makeSlot("soc_camera", if (isEnglish) "Camera" else "ക്യാമറ", "camera", resolveDefaultCamera()),
+                makeSlot("soc_wa", if (isEnglish) "WhatsApp" else "വാട്ട്‌സ്ആപ്പ്", "whatsapp", "com.whatsapp"),
+                makeSlot("soc_fb", if (isEnglish) "Facebook" else "ഫേസ്ബുക്ക്", "facebook", firstInstalled(listOf("com.facebook.katana", "com.facebook.lite"))),
+                makeSlot("soc_yt", if (isEnglish) "YouTube" else "യൂട്യൂബ്", "youtube", "com.google.android.youtube"),
+                makeSlot("soc_ig", if (isEnglish) "Instagram" else "ഇൻസ്റ്റാഗ്രാം", "instagram", "com.instagram.android")
             )
         }
     }
@@ -486,6 +487,25 @@ class AppRepository(private val context: Context) {
 
     fun saveSelectedTheme(theme: LauncherThemeOption) {
         prefs.edit().putString("selected_theme_id", theme.id).commit()
+    }
+
+    fun isAppEnglish(): Boolean {
+        return prefs.getBoolean("app_language_english", false)
+    }
+
+    fun setAppEnglish(isEnglish: Boolean) {
+        prefs.edit()
+            .putBoolean("app_language_english", isEnglish)
+            .putBoolean("drawer_language_malayalam", !isEnglish)
+            .commit()
+    }
+
+    fun isLanguagePromptShown(): Boolean {
+        return prefs.getBoolean("language_prompt_shown", false)
+    }
+
+    fun markLanguagePromptShown() {
+        prefs.edit().putBoolean("language_prompt_shown", true).commit()
     }
 
     fun isDrawerMalayalam(): Boolean {
