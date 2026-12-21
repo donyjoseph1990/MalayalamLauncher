@@ -987,7 +987,7 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = customCityInput, onValueChange = { customCityInput = it }, singleLine = true, label = { Text("City Name") }, modifier = Modifier.fillMaxWidth())
                     LazyColumn(modifier = Modifier.height(180.dp)) {
-                        items(repository.allAvailableCities) { c ->
+                        items(repository.allAvailableCities.filter { val q = customCityInput.trim(); q.isBlank() || q.equals(currentCity, ignoreCase = true) || it.name.contains(q, ignoreCase = true) || it.zoneId.contains(q, ignoreCase = true) }) { c ->
                             Text(c.name, color = palette.textPrimary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().clickable { customCityInput = c.name }.padding(vertical = 8.dp))
                         }
                     }
